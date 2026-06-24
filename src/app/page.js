@@ -35,7 +35,7 @@ export default function LandingPage() {
   });
   const [telemetry, setTelemetry] = useState([
     "MAINFRAME_SYSTEM: STANDBY",
-    "STREAM_VOLUME: 0.00TB // NOMINAL",
+    "STREAM_VOLUME: 0.00TC2C NOMINAL",
     "PROCESSING_SPEED: 144.00TB/s",
   ]);
 
@@ -90,7 +90,7 @@ export default function LandingPage() {
       {/* Top Left Navigation logo */}
       <div className="fixed top-8 left-8 md:top-12 md:left-12 z-50 flex items-center gap-3 pointer-events-auto select-none">
         <Link href="/" className="font-display font-black text-2xl tracking-tighter uppercase text-black dark:text-white">
-          B //
+          C2C
         </Link>
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20">
           <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
@@ -629,7 +629,7 @@ export default function LandingPage() {
                       CRAFTED_BY //
                     </span>
 
-                  {/*
+                    {/*
                   <a
                     href="https://itsmeallen.dev"
                     target="_blank"
@@ -644,15 +644,15 @@ export default function LandingPage() {
                   </span>
                   */}
 
-                  <a
-                    href="https://ieee.ce-kgr.org/"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-mono text-[9px] font-black tracking-widest text-black dark:text-white uppercase flex items-center gap-1.5"
-                  >
-                    <span className="w-1.5 h-1.5 bg-blue-500 opacity-40 group-hover:opacity-100 transition-opacity animate-pulse shadow-[0_0_8px_rgba(74,222,128,0.5)]" />
-                    <span className="group-hover:text-blue-400 transition-colors duration-300">IEEE CS SBC CE KIDANGOOR</span>
-                  </a>
+                    <a
+                      href="https://ieee.ce-kgr.org/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono text-[9px] font-black tracking-widest text-black dark:text-white uppercase flex items-center gap-1.5"
+                    >
+                      <span className="w-1.5 h-1.5 bg-blue-500 opacity-40 group-hover:opacity-100 transition-opacity animate-pulse shadow-[0_0_8px_rgba(74,222,128,0.5)]" />
+                      <span className="group-hover:text-blue-400 transition-colors duration-300">IEEE CS SBC CE KIDANGOOR</span>
+                    </a>
                   </div>
                 </div>
               </div>
