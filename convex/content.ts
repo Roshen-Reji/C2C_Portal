@@ -22,11 +22,15 @@ export const getWeeks = query({
 export const getDays = query({
   args: { weekId: v.optional(v.id("weeks")) },
   handler: async (ctx, args) => {
-    if (!args.weekId) return [];
-    const days = await ctx.db
-      .query("days")
-      .withIndex("by_weekId", (q) => q.eq("weekId", args.weekId!))
-      .collect();
+    let days;
+    if (args.weekId) {
+      days = await ctx.db
+        .query("days")
+        .withIndex("by_weekId", (q) => q.eq("weekId", args.weekId as any))
+        .collect();
+    } else {
+      days = await ctx.db.query("days").collect();
+    }
     return days.sort((a, b) => (a.order || 0) - (b.order || 0));
   },
 });
@@ -114,6 +118,8 @@ export const updateDay = mutation({
     description: v.optional(v.string()),
     videoUrl: v.optional(v.string()),
     videoTitle: v.optional(v.string()),
+    isLiveSession: v.optional(v.boolean()),
+    googleMeetLink: v.optional(v.string()),
     unlockAt: v.optional(v.number()),
     deadlineAt: v.optional(v.number()),
     lateDeadlineAt: v.optional(v.number()),
@@ -121,6 +127,8 @@ export const updateDay = mutation({
     taskPointsOnTime: v.optional(v.number()),
     taskPointsLate: v.optional(v.number()),
     feedbackEnabled: v.optional(v.boolean()),
+    attendanceEnabled: v.optional(v.boolean()),
+    attendanceFeedbackQuestion: v.optional(v.string()),
     starRatingEnabled: v.optional(v.boolean()),
     feedbackQuestion: v.optional(v.string()),
     references: v.optional(v.array(v.string())),
@@ -470,11 +478,15 @@ export const submitQuizAnswer = mutation({
         await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + newScore });
       }
 
+      // Auto-mark attendance if the day has attendance enabled
+      const shouldMarkAttendance = day?.attendanceEnabled === true;
+
       await ctx.db.patch(existing._id, {
         quizCompleted: true,
         quizScore: newScore,
         quizTotal: quiz.questions.length,
-        quizState: undefined // Clear state
+        quizState: undefined, // Clear state
+        ...(shouldMarkAttendance ? { attendanceMarked: true } : {})
       });
       
       let attempt = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", existing._id)).first();
@@ -553,8 +565,174 @@ export const listFeedbackResponses = query({
         quizTotal: p.quizTotal,
         studentRating: p.studentRating,
         starRatingEnabled: day?.starRatingEnabled,
+        attendanceMarked: p.attendanceMarked,
       };
     }));
+  },
+});
+
+export const submitDayFeedback = mutation({
+  args: {
+    dayId: v.id("days"),
+    feedbackResponse: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) throw new Error("UNAUTHORIZED");
+
+    const day = await ctx.db.get(args.dayId);
+    if (!day) throw new Error("DAY_NOT_FOUND");
+    if (!day.attendanceEnabled) throw new Error("ATTENDANCE_NOT_ENABLED");
+
+    const existing = await ctx.db
+      .query("userProgress")
+      .withIndex("by_userId_dayId", (q) => q.eq("userId", userId).eq("dayId", args.dayId))
+      .first();
+
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        feedbackResponse: args.feedbackResponse,
+        attendanceMarked: true,
+      });
+    } else {
+      await ctx.db.insert("userProgress", {
+        userId,
+        dayId: args.dayId,
+        videoCompleted: false,
+        quizCompleted: false,
+        submissionCompleted: false,
+        overallCompleted: false,
+        videoWatchPercent: 0,
+        feedbackResponse: args.feedbackResponse,
+        attendanceMarked: true,
+      });
+    }
+  },
+});
+
+export const markAttendance = mutation({
+  args: {
+    userId: v.id("users"),
+    dayId: v.id("days"),
+    marked: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const actingUserId = await auth.getUserId(ctx);
+    if (!actingUserId) throw new Error("UNAUTHORIZED");
+    const actingUser = await ctx.db.get(actingUserId);
+    if (actingUser?.role !== "admin" && actingUser?.role !== "volunteer") {
+      throw new Error("REQUIRES_STAFF_ROLE");
+    }
+
+    // Volunteers can only mark attendance for their assigned students
+    if (actingUser.role === "volunteer") {
+      const student = await ctx.db.get(args.userId);
+      if (student?.assignedVolunteerId !== actingUserId) {
+        throw new Error("NOT_YOUR_STUDENT");
+      }
+    }
+
+    const existing = await ctx.db
+      .query("userProgress")
+      .withIndex("by_userId_dayId", (q) => q.eq("userId", args.userId).eq("dayId", args.dayId))
+      .first();
+
+    if (existing) {
+      await ctx.db.patch(existing._id, { attendanceMarked: args.marked });
+    } else {
+      await ctx.db.insert("userProgress", {
+        userId: args.userId,
+        dayId: args.dayId,
+        videoCompleted: false,
+        quizCompleted: false,
+        submissionCompleted: false,
+        overallCompleted: false,
+        videoWatchPercent: 0,
+        attendanceMarked: args.marked,
+      });
+    }
+  },
+});
+
+export const markBulkAttendance = mutation({
+  args: {
+    dayId: v.id("days"),
+    userIds: v.array(v.id("users")),
+  },
+  handler: async (ctx, args) => {
+    const actingUserId = await auth.getUserId(ctx);
+    if (!actingUserId) throw new Error("UNAUTHORIZED");
+    const actingUser = await ctx.db.get(actingUserId);
+    if (actingUser?.role !== "admin" && actingUser?.role !== "volunteer") {
+      throw new Error("REQUIRES_STAFF_ROLE");
+    }
+
+    for (const uid of args.userIds) {
+      // Volunteers can only mark attendance for their assigned students
+      if (actingUser.role === "volunteer") {
+        const student = await ctx.db.get(uid);
+        if (student?.assignedVolunteerId !== actingUserId) {
+          continue; // Skip non-assigned students
+        }
+      }
+
+      const existing = await ctx.db
+        .query("userProgress")
+        .withIndex("by_userId_dayId", (q) => q.eq("userId", uid).eq("dayId", args.dayId))
+        .first();
+
+      if (existing) {
+        await ctx.db.patch(existing._id, { attendanceMarked: true });
+      } else {
+        await ctx.db.insert("userProgress", {
+          userId: uid,
+          dayId: args.dayId,
+          videoCompleted: false,
+          quizCompleted: false,
+          submissionCompleted: false,
+          overallCompleted: false,
+          videoWatchPercent: 0,
+          attendanceMarked: true,
+        });
+      }
+    }
+  },
+});
+
+export const getAttendanceForDay = query({
+  args: { dayId: v.id("days") },
+  handler: async (ctx, args) => {
+    const actingUserId = await auth.getUserId(ctx);
+    if (!actingUserId) return [];
+    const actingUser = await ctx.db.get(actingUserId);
+    if (actingUser?.role !== "admin" && actingUser?.role !== "volunteer") return [];
+
+    let students;
+    if (actingUser.role === "volunteer") {
+      students = await ctx.db.query("users")
+        .withIndex("by_assignedVolunteerId", (q) => q.eq("assignedVolunteerId", actingUserId))
+        .collect();
+    } else {
+      const allUsers = await ctx.db.query("users").collect();
+      students = allUsers.filter(u => u.role === "student");
+    }
+
+    const progressRecords = await ctx.db.query("userProgress")
+      .withIndex("by_dayId", (q) => q.eq("dayId", args.dayId))
+      .collect();
+    const progressMap = new Map(progressRecords.map(p => [p.userId.toString(), p]));
+
+    return students.map(s => {
+      const progress = progressMap.get(s._id.toString());
+      return {
+        userId: s._id,
+        name: s.name || s.email || "Unknown",
+        email: s.email || "",
+        participantId: s.participantId || "",
+        attendanceMarked: progress?.attendanceMarked || false,
+        feedbackResponse: progress?.feedbackResponse || "",
+      };
+    });
   },
 });
 

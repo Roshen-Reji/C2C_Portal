@@ -38,6 +38,8 @@ export default defineSchema({
     description: v.optional(v.string()),
     videoUrl: v.optional(v.string()),
     videoTitle: v.optional(v.string()),
+    isLiveSession: v.optional(v.boolean()),
+    googleMeetLink: v.optional(v.string()),
     references: v.optional(v.array(v.string())),
     unlockAt: v.optional(v.number()), // timestamp
     deadlineAt: v.optional(v.number()), // timestamp
@@ -47,6 +49,8 @@ export default defineSchema({
     taskPointsOnTime: v.optional(v.number()),
     taskPointsLate: v.optional(v.number()),
     feedbackEnabled: v.optional(v.boolean()),
+    attendanceEnabled: v.optional(v.boolean()),
+    attendanceFeedbackQuestion: v.optional(v.string()),
     starRatingEnabled: v.optional(v.boolean()),
     feedbackQuestion: v.optional(v.string()),
     order: v.number(),
@@ -83,6 +87,7 @@ export default defineSchema({
     ),
     feedbackResponse: v.optional(v.string()),
     studentRating: v.optional(v.number()),
+    attendanceMarked: v.optional(v.boolean()),
     videoWatchPercent: v.number(),
   }).index("by_userId", ["userId"]).index("by_dayId", ["dayId"]).index("by_userId_dayId", ["userId", "dayId"]).index("by_quizCompleted", ["quizCompleted"]),
 

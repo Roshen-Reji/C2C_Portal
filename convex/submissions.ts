@@ -254,11 +254,15 @@ export const submitTask = mutation({
       .withIndex("by_userId_dayId", (q) => q.eq("userId", userId).eq("dayId", args.dayId))
       .first();
 
+    // Auto-mark attendance if the day has attendance enabled
+    const shouldMarkAttendance = day.attendanceEnabled === true;
+
     if (progress) {
       await ctx.db.patch(progress._id, {
         submissionCompleted: true,
         ...(args.feedbackResponse !== undefined ? { feedbackResponse: args.feedbackResponse } : {}),
-        ...(args.studentRating !== undefined ? { studentRating: args.studentRating } : {})
+        ...(args.studentRating !== undefined ? { studentRating: args.studentRating } : {}),
+        ...(shouldMarkAttendance ? { attendanceMarked: true } : {}),
       });
     } else {
       await ctx.db.insert("userProgress", {
@@ -270,7 +274,8 @@ export const submitTask = mutation({
         overallCompleted: false,
         videoWatchPercent: 0,
         ...(args.feedbackResponse !== undefined ? { feedbackResponse: args.feedbackResponse } : {}),
-        ...(args.studentRating !== undefined ? { studentRating: args.studentRating } : {})
+        ...(args.studentRating !== undefined ? { studentRating: args.studentRating } : {}),
+        ...(shouldMarkAttendance ? { attendanceMarked: true } : {}),
       });
     }
 
