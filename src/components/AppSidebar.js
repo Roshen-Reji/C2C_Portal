@@ -45,7 +45,7 @@ export default function AppSidebar({
         aria-label="Open navigation"
       >
         <svg className="w-4 h-4 text-black/60 dark:text-white/60" viewBox="0 0 16 16" fill="none">
-          <path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+          <path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       </button>
 
@@ -84,7 +84,7 @@ export default function AppSidebar({
                 onToggle={() => setMobileOpen(false)}
                 toggleIcon={
                   <svg className="w-3.5 h-3.5 text-black/40 dark:text-white/40" viewBox="0 0 16 16" fill="none">
-                    <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                    <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 }
               />
@@ -117,7 +117,7 @@ export default function AppSidebar({
               viewBox="0 0 16 16"
               fill="none"
             >
-              <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </motion.svg>
           }
         />
@@ -146,7 +146,7 @@ function SidebarContents({ open, navItems, brand, badge, badgeColor, topSection,
               className="flex items-center gap-2 overflow-hidden"
             >
               <Link href="/" className="font-display font-black text-lg tracking-tighter uppercase text-black dark:text-white whitespace-nowrap">
-                B //
+                C2C
               </Link>
               {badge && (
                 <span className={`text-[8px] font-mono font-bold tracking-widest uppercase px-1.5 py-0.5 rounded border whitespace-nowrap ${badgeColor}`}>
@@ -199,12 +199,11 @@ function SidebarContents({ open, navItems, brand, badge, badgeColor, topSection,
         <button
           onClick={onSignOut}
           title="Sign out"
-          className={`flex items-center rounded-lg text-[11px] font-mono font-bold uppercase tracking-wider text-black/30 dark:text-white/30 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition-all group w-full ${
-            open ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"
-          }`}
+          className={`flex items-center rounded-lg text-[11px] font-mono font-bold uppercase tracking-wider text-black/30 dark:text-white/30 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5 transition-all group w-full ${open ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"
+            }`}
         >
           <svg className="w-3.5 h-3.5 shrink-0 text-black/25 dark:text-white/25 group-hover:text-black dark:group-hover:text-white transition-colors" viewBox="0 0 16 16" fill="none">
-            <path d="M6 2H3a1 1 0 00-1 1v10a1 1 0 001 1h3M10 11l3-3-3-3M13 8H6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            <path d="M6 2H3a1 1 0 00-1 1v10a1 1 0 001 1h3M10 11l3-3-3-3M13 8H6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <AnimatePresence initial={false}>
             {open && (
@@ -231,13 +230,11 @@ function NavItem({ item, open, isActive }) {
     <Link
       href={item.href}
       title={!open ? item.label : undefined}
-      className={`flex items-center rounded-lg text-[11px] font-mono font-bold uppercase tracking-wider transition-all group ${
-        open ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"
-      } ${
-        isActive
+      className={`flex items-center rounded-lg text-[11px] font-mono font-bold uppercase tracking-wider transition-all group ${open ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"
+        } ${isActive
           ? "bg-black dark:bg-white text-white dark:text-black"
           : "text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5"
-      }`}
+        }`}
     >
       <span className={`shrink-0 transition-colors ${isActive ? "text-white dark:text-black" : "text-black/25 dark:text-white/25 group-hover:text-black dark:group-hover:text-white"}`}>
         {item.icon}

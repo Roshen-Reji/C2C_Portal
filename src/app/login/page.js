@@ -91,22 +91,22 @@ export default function LoginPage() {
 
   return (
     <div className="w-screen h-screen relative overflow-hidden bg-white dark:bg-[#0a0a0a] text-black dark:text-white font-sans">
-      
+
       {/* ----------------- FIXED TELEMETRY BACKGROUND GRID ----------------- */}
       <div className="absolute inset-0 z-0 opacity-[0.02] pointer-events-none bg-[linear-gradient(to_right,#000_1px,transparent_1px),linear-gradient(to_bottom,#000_1px,transparent_1px)] bg-[size:2.5rem_2.5rem]" />
 
       {/* ----------------- FLOATING HEADER INTERFACE ----------------- */}
       <header className="fixed top-6 sm:top-8 left-4 right-4 sm:left-8 sm:right-8 z-50 flex items-center justify-between pointer-events-none select-none">
-        <Link 
-          href="/" 
+        <Link
+          href="/"
           className="font-display font-black text-2xl tracking-tighter uppercase pointer-events-auto text-black dark:text-white hover:opacity-75 transition-opacity"
         >
-          B //
+          C2C
         </Link>
-        
+
         {/* Floating Mechanical Gliding Switcher */}
         <div className="relative flex bg-gray-100/90 dark:bg-white/10 backdrop-blur-md p-1 rounded-full border border-gray-200 dark:border-white/5 pointer-events-auto shadow-sm select-none">
-          
+
           {/* Gliding shutter active background indicator */}
           <motion.div
             animate={{ x: step === "login" ? "0%" : "100%" }}
@@ -133,7 +133,7 @@ export default function LoginPage() {
 
       {/* ----------------- FLUID SOLID-PANEL SLIDE RAIL ----------------- */}
       <div className={`w-full h-full flex flex-col lg:flex-row overflow-hidden relative ${step === "login" ? "lg:flex-row" : "lg:flex-row-reverse"}`}>
-        
+
         {/* Left/Right Art Panel (Smooth layout animation) */}
         <motion.div
           layout
@@ -198,7 +198,7 @@ export default function LoginPage() {
 
                     <svg width="200" height="200" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg" className="relative z-10 pointer-events-none">
                       <rect width="200" height="200" rx="40" fill="#E9ECEF" />
-                      <path d="M40 80C40 80 70 50 100 80C130 110 160 80 160 80" stroke="#CED4DA" strokeWidth="8" strokeLinecap="round"/>
+                      <path d="M40 80C40 80 70 50 100 80C130 110 160 80 160 80" stroke="#CED4DA" strokeWidth="8" strokeLinecap="round" />
                       {/* Left Eye Base */}
                       <circle cx="65" cy="110" r="25" fill="white" />
                       {/* Right Eye Base */}
