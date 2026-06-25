@@ -14,9 +14,11 @@ export default function Topbar({ title }) {
   return (
     <div className="sticky top-0 z-20 flex items-center justify-between pl-16 md:pl-8 pr-8 py-4 border-b border-black/[0.06] dark:border-white/[0.06] bg-white/90 dark:bg-[#0a0a0a]/90 backdrop-blur-md shrink-0 gap-4">
       {/* Left side: Page Title */}
-      <span className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase truncate">
-        {title}
-      </span>
+      <div className="flex-1 min-w-0 pr-4">
+        <span className="block font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase truncate">
+          {title}
+        </span>
+      </div>
 
       {/* Right side: Credits and Theme Toggle */}
       <div className="flex items-center gap-4 md:gap-6">
