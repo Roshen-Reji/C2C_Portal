@@ -36,7 +36,8 @@ export default function DayEditor({ dayId, onClose }) {
   const resetAllQuizAttempts = useMutation(api.content.resetAllQuizAttempts);
 
   const [formData, setFormData] = useState({ 
-    title: "", description: "", videoUrl: "", taskDescription: "",
+    title: "", description: "", videoUrl: "", googleMeetLink: "", taskDescription: "",
+    isLiveSession: false,
     unlockAtStr: "", deadlineAtStr: "", lateDeadlineAtStr: "",
     quizPointsOnTime: 0, taskPointsOnTime: 0, taskPointsLate: 0, order: 0
   });
@@ -49,6 +50,8 @@ export default function DayEditor({ dayId, onClose }) {
   const [feedbackEnabled, setFeedbackEnabled] = useState(false);
   const [starRatingEnabled, setStarRatingEnabled] = useState(false);
   const [feedbackQuestion, setFeedbackQuestion] = useState("What did you think of today's session?");
+  const [attendanceEnabled, setAttendanceEnabled] = useState(false);
+  const [attendanceFeedbackQuestion, setAttendanceFeedbackQuestion] = useState("Share your thoughts on today's session to mark your attendance.");
 
   useEffect(() => {
     if (day) {
@@ -56,6 +59,8 @@ export default function DayEditor({ dayId, onClose }) {
         title: day.title || "", 
         description: day.description || "", 
         videoUrl: day.videoUrl || "",
+        googleMeetLink: day.googleMeetLink || "",
+        isLiveSession: day.isLiveSession || false,
         taskDescription: day.taskDescription || "",
         unlockAtStr: toDatetimeLocal(day.unlockAt),
         deadlineAtStr: toDatetimeLocal(day.deadlineAt),
@@ -69,6 +74,8 @@ export default function DayEditor({ dayId, onClose }) {
       setFeedbackEnabled(day.feedbackEnabled || false);
       setStarRatingEnabled(day.starRatingEnabled || false);
       setFeedbackQuestion(day.feedbackQuestion || "What did you think of today's session?");
+      setAttendanceEnabled(day.attendanceEnabled || false);
+      setAttendanceFeedbackQuestion(day.attendanceFeedbackQuestion || "Share your thoughts on today's session to mark your attendance.");
     }
   }, [day]);
 
@@ -90,6 +97,8 @@ export default function DayEditor({ dayId, onClose }) {
         title: formData.title,
         description: formData.description,
         videoUrl: formData.videoUrl,
+        googleMeetLink: formData.googleMeetLink,
+        isLiveSession: formData.isLiveSession,
         taskDescription: formData.taskDescription,
         unlockAt: toTimestamp(formData.unlockAtStr),
         deadlineAt: toTimestamp(formData.deadlineAtStr),
@@ -102,6 +111,8 @@ export default function DayEditor({ dayId, onClose }) {
         feedbackEnabled,
         starRatingEnabled,
         feedbackQuestion: feedbackEnabled ? feedbackQuestion : undefined,
+        attendanceEnabled,
+        attendanceFeedbackQuestion: attendanceEnabled ? attendanceFeedbackQuestion : undefined,
       };
       await updateDay({ dayId, ...payload });
       await upsertQuiz({ 
@@ -173,10 +184,27 @@ export default function DayEditor({ dayId, onClose }) {
           <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">DESCRIPTION</label>
           <textarea value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} placeholder="Describe the day's topic..." rows={3} className={fieldClass} />
         </div>
-        <div>
-          <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">VIDEO_URL</label>
-          <input type="text" value={formData.videoUrl} onChange={e => setFormData({...formData, videoUrl: e.target.value})} placeholder="https://youtube.com/watch?v=..." className={fieldClass} />
+        <div className="flex items-center gap-2 mb-2">
+          <input
+            type="checkbox"
+            checked={formData.isLiveSession}
+            onChange={e => setFormData({...formData, isLiveSession: e.target.checked})}
+            className="w-4 h-4 rounded border-black/20 dark:border-white/20 accent-black dark:accent-white"
+          />
+          <label className="font-mono text-xs uppercase tracking-widest text-black/60 dark:text-white/60">Is this a Live Session (Google Meet) instead of YouTube?</label>
         </div>
+
+        {formData.isLiveSession ? (
+          <div>
+            <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">GOOGLE_MEET_LINK (LEAVE BLANK IF TBD)</label>
+            <input type="text" value={formData.googleMeetLink} onChange={e => setFormData({...formData, googleMeetLink: e.target.value})} placeholder="https://meet.google.com/..." className={fieldClass} />
+          </div>
+        ) : (
+          <div>
+            <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">VIDEO_URL (YOUTUBE)</label>
+            <input type="text" value={formData.videoUrl} onChange={e => setFormData({...formData, videoUrl: e.target.value})} placeholder="https://youtube.com/watch?v=..." className={fieldClass} />
+          </div>
+        )}
         <div>
           <div className="flex items-center justify-between mb-1.5">
             <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase">REFERENCES / LINKS</label>
@@ -376,6 +404,38 @@ export default function DayEditor({ dayId, onClose }) {
             }`} />
           </button>
         </div>
+      </div>
+
+      {/* Attendance & Day Feedback Section */}
+      <div className="mb-8 p-4 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-[#F8F9FA] dark:bg-[#111111]">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">ATTENDANCE_TRACKING</p>
+            <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mt-0.5">Enable attendance via day feedback — students must submit feedback to get attendance</p>
+          </div>
+          <button
+            onClick={() => setAttendanceEnabled(!attendanceEnabled)}
+            className={`relative w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none shrink-0 ${
+              attendanceEnabled ? "bg-black dark:bg-white" : "bg-black/10 dark:bg-white/10"
+            }`}
+          >
+            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white dark:bg-black transition-transform duration-200 ${
+              attendanceEnabled ? "translate-x-5" : "translate-x-0"
+            }`} />
+          </button>
+        </div>
+        {attendanceEnabled && (
+          <div className="mt-3 pt-3 border-t border-black/[0.06] dark:border-white/[0.06]">
+            <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">ATTENDANCE_FEEDBACK_QUESTION</label>
+            <textarea
+              value={attendanceFeedbackQuestion}
+              onChange={e => setAttendanceFeedbackQuestion(e.target.value)}
+              rows={2}
+              placeholder="e.g. Share your thoughts on today's session to mark your attendance."
+              className="w-full border border-black/[0.1] dark:border-white/[0.1] bg-white dark:bg-[#0a0a0a] rounded-lg px-3 py-2 font-mono text-sm text-black dark:text-white focus:outline-none focus:border-black dark:focus:border-white resize-none"
+            />
+          </div>
+        )}
       </div>
 
       {/* Footer actions */}

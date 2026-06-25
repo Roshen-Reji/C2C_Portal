@@ -621,6 +621,7 @@ export const getBootcampCompletionReport = query({
 
     const taskDays = activeDays.filter((d) => !!d.taskDescription);
     const quizDays = activeDays.filter((d) => daysWithQuiz.has(d._id));
+    const attendanceDaysList = activeDays.filter((d) => d.attendanceEnabled);
 
     // Calculate maximum possible points for active content
     let totalPossiblePoints = 0;
@@ -662,6 +663,15 @@ export const getBootcampCompletionReport = query({
         }
       }
 
+      // Attendance stats
+      let completedAttendanceCount = 0;
+      for (const day of attendanceDaysList) {
+        const prog = studentProgs.find((p) => p.dayId === day._id);
+        if (prog && prog.attendanceMarked) {
+          completedAttendanceCount++;
+        }
+      }
+
       return {
         userId: student._id,
         name: student.name || "Unknown Student",
@@ -675,6 +685,7 @@ export const getBootcampCompletionReport = query({
         completedTasksCount,
         approvedTasksCount,
         completedQuizzesCount,
+        completedAttendanceCount,
       };
     });
 
@@ -682,6 +693,7 @@ export const getBootcampCompletionReport = query({
     return {
       totalTasks: taskDays.length,
       totalQuizzes: quizDays.length,
+      totalAttendanceDays: attendanceDaysList.length,
       totalPossiblePoints,
       report,
     };

@@ -157,6 +157,17 @@ export default function AdminLayout({ children }) {
       ),
     },
     {
+      href: "/admin/attendance",
+      label: "ATTENDANCE",
+      icon: (
+        <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
+          <rect x="2" y="1" width="12" height="14" rx="2" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M5 7l2 2 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M5 11h6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      ),
+    },
+    {
       href: "/admin/leaderboard",
       label: "LEADERBOARD",
       icon: (
