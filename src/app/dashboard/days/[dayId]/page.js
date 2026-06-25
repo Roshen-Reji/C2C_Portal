@@ -267,7 +267,7 @@ export default function DayViewerPage() {
                     <span className="font-display font-black text-xl text-black dark:text-white leading-none">{progress.quizScore || 0}/{progress.quizTotal || quiz.questions.length}</span>
                   </div>
                 </div>
-              ) : isLockedAfter ? (
+              ) : progress?.attendanceMarked ? null : isLockedAfter ? (
                 <div className="flex items-center justify-between p-5 border border-red-200 dark:border-red-900/30 rounded-xl bg-red-50/50 dark:bg-red-900/10 opacity-70">
                   <div>
                     <p className="font-mono text-[9px] tracking-[0.3em] text-red-600/50 dark:text-red-400/50 uppercase mb-1">
@@ -312,8 +312,31 @@ export default function DayViewerPage() {
               </div>
             )}
 
-            {/* Day Feedback for Attendance */}
-            {day.attendanceEnabled && !isLockedBefore && user?.role === "student" && (
+            {/* Attendance Marked Banner - always show if admin marked attendance */}
+            {progress?.attendanceMarked && !day.attendanceEnabled && (
+              <div className="p-4 border border-green-200 dark:border-green-800/30 bg-green-50 dark:bg-green-900/10 rounded-xl">
+                <div className="flex items-center gap-2">
+                  <svg className="w-4 h-4 text-green-600 dark:text-green-500" viewBox="0 0 16 16" fill="none">
+                    <path d="M3 8l4 4 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-green-700 dark:text-green-500">ATTENDANCE_MARKED</p>
+                </div>
+              </div>
+            )}
+
+            {/* Day Feedback for Attendance - only when attendanceEnabled */}
+            {day.attendanceEnabled && !isLockedBefore && (
+
+              progress?.attendanceMarked && !progress?.feedbackResponse ? (
+                <div className="p-4 border border-green-200 dark:border-green-800/30 bg-green-50 dark:bg-green-900/10 rounded-xl">
+                  <div className="flex items-center gap-2">
+                    <svg className="w-4 h-4 text-green-600 dark:text-green-500" viewBox="0 0 16 16" fill="none">
+                      <path d="M3 8l4 4 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-green-700 dark:text-green-500">ATTENDANCE_MARKED</p>
+                  </div>
+                </div>
+              ) : (
               <div className="border border-black/[0.06] dark:border-white/[0.06] rounded-xl p-6 bg-[#F8F9FA] dark:bg-[#111111]">
                 <div className="flex items-center gap-3 mb-4">
                   <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
@@ -380,6 +403,7 @@ export default function DayViewerPage() {
                   </form>
                 )}
               </div>
+              )
             )}
           </div>
 

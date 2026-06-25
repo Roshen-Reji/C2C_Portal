@@ -714,7 +714,7 @@ export const getAttendanceForDay = query({
         .collect();
     } else {
       const allUsers = await ctx.db.query("users").collect();
-      students = allUsers.filter(u => u.role === "student");
+      students = allUsers.filter(u => u.role === "student" || !u.role);
     }
 
     const progressRecords = await ctx.db.query("userProgress")

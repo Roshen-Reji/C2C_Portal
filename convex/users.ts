@@ -531,6 +531,8 @@ export const getUserPointsBreakdown = query({
         totalPoints: targetUser.totalPoints,
         calculatedPoints: totalCalculatedPoints,
         image: targetUser.image,
+        attendanceRequired: activeDays.filter(d => d.attendanceEnabled).length,
+        attendanceMarked: progressDocs.filter(p => p.attendanceMarked).length,
       },
       breakdown
     };
