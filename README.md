@@ -1,6 +1,6 @@
 # C2C BOOTCAMP
 
-Welcome to **C2C**, a comprehensive, tactical learning platform configured to launch minds into software engineering and data analytics logic. Built for data processing, logical problem solving, and analytical visualization, C2C merges clean, modern aesthetic with a high-performance modern web stack.
+Welcome to **C2C**, a comprehensive, tactical learning platform configured to launch minds into software engineering and data analytics logic. Built for data processing, logical problem solving, and analytical visualization, C2C merges clean,  modern aesthetic with a high-performance modern web stack.
 
 The platform is engineered using a robust technical stack:
 - **Next.js 14 (App Router)** // Primary Cognitive Interface
