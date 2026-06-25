@@ -92,10 +92,6 @@ export default function LandingPage() {
         <Link href="/" className="font-display font-black text-2xl tracking-tighter uppercase text-black dark:text-white">
           C2C
         </Link>
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20">
-          <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-          <span className="text-[9px] font-bold tracking-wider uppercase font-mono text-blue-700 dark:text-blue-400">ONLINE_CORE</span>
-        </div>
       </div>
 
       {/* Top Right Navigation actions */}
