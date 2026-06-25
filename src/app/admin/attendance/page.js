@@ -48,7 +48,8 @@ export default function AttendancePage() {
   );
 
   const allUsers = useQuery(api.users.listUsers) || [];
-  const students = allUsers.filter(u => u.role === "student");
+  // Allow matching against all users (including admins/volunteers testing the feature)
+  const students = allUsers;
   const markAttendance = useMutation(api.content.markAttendance);
   const markBulkAttendance = useMutation(api.content.markBulkAttendance);
 

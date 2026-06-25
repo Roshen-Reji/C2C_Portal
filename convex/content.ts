@@ -574,7 +574,7 @@ export const listFeedbackResponses = query({
 export const submitDayFeedback = mutation({
   args: {
     dayId: v.id("days"),
-    feedbackResponse: v.string(),
+    feedbackResponse: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await auth.getUserId(ctx);
