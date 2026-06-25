@@ -343,11 +343,10 @@ export default function DayViewerPage() {
                 ) : (
                   <form onSubmit={async (e) => {
                     e.preventDefault();
-                    if (!attendanceFeedback.trim()) return;
                     setAttendanceSubmitting(true);
                     setAttendanceError("");
                     try {
-                      await submitDayFeedback({ dayId, feedbackResponse: attendanceFeedback.trim() });
+                      await submitDayFeedback({ dayId, feedbackResponse: attendanceFeedback.trim() || undefined });
                       setAttendanceFeedback("");
                     } catch (err) {
                       setAttendanceError(err.message || "Failed to submit feedback.");
@@ -361,9 +360,8 @@ export default function DayViewerPage() {
                     <textarea
                       value={attendanceFeedback}
                       onChange={(e) => setAttendanceFeedback(e.target.value)}
-                      required
                       rows={4}
-                      placeholder="Type your feedback here..."
+                      placeholder="Type your feedback here (optional)..."
                       className="w-full border border-black/[0.12] dark:border-white/[0.12] rounded-lg px-4 py-3 font-mono text-sm outline-none focus:border-blue-500 dark:focus:border-blue-500 transition-colors bg-white dark:bg-[#0a0a0a] placeholder:text-black/20 dark:placeholder:text-white/20 text-black dark:text-white resize-none"
                     />
                     {attendanceError && (
@@ -371,7 +369,7 @@ export default function DayViewerPage() {
                     )}
                     <button
                       type="submit"
-                      disabled={attendanceSubmitting || !attendanceFeedback.trim()}
+                      disabled={attendanceSubmitting}
                       className="w-full bg-blue-600 hover:bg-blue-700 text-white font-mono text-[10px] uppercase tracking-wider rounded-lg py-3 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                       <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
