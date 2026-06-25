@@ -130,10 +130,21 @@ function ProfileContent() {
               <span className="text-black/50 dark:text-white/50">Batch</span>
               <span className="font-bold">June 2026</span>
             </div>
-            <div className="w-full flex justify-between text-xs border-t border-black/5 dark:border-white/5 pt-4">
+            <div className="w-full flex justify-between text-xs border-t border-black/5 dark:border-white/5 pt-4 mb-2">
               <span className="text-black/50 dark:text-white/50">Joined</span>
               <span className="font-bold">{creationDate}</span>
             </div>
+            {breakdownData && breakdownData.user?.attendanceRequired !== undefined && (
+              <div className="w-full flex justify-between text-xs border-t border-black/5 dark:border-white/5 pt-4 mb-2">
+                <span className="text-black/50 dark:text-white/50 flex items-center gap-1.5">
+                  <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none"><path d="M2 3h12a1 1 0 011 1v7a1 1 0 01-1 1H5l-3 2V4a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><path d="M5 7h6M5 9.5h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+                  Attendance
+                </span>
+                <span className="font-bold text-blue-600 dark:text-blue-400">
+                  {breakdownData.user.attendanceMarked} / {breakdownData.user.attendanceRequired} Days
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
