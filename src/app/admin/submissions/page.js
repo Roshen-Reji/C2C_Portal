@@ -8,6 +8,7 @@ import { motion } from "framer-motion";
 export default function SubmissionsPage() {
   const currentUser = useQuery(api.users.current);
   const submissions = useQuery(api.submissions.listSubmissions) || [];
+  const descriptiveSubmissions = useQuery(api.submissions.getDescriptiveSubmissions) || [];
   const volunteers = useQuery(api.users.getVolunteersOverview) || [];
   const updateStatus = useMutation(api.submissions.updateStatus).withOptimisticUpdate(
     (localStore, args) => {
@@ -22,11 +23,14 @@ export default function SubmissionsPage() {
     }
   );
   const deleteSubmission = useMutation(api.submissions.deleteSubmission);
+  const reviewDescriptiveSubmission = useMutation(api.submissions.reviewDescriptiveSubmission);
   
   const [successId, setSuccessId] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [scores, setScores] = useState({});
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeTab, setActiveTab] = useState("Tasks"); // "Tasks" | "Descriptive"
+  const [descScores, setDescScores] = useState({});
   const [statusFilter, setStatusFilter] = useState("All");
   const [volunteerFilter, setVolunteerFilter] = useState("All");
   const [weekFilter, setWeekFilter] = useState("All");
@@ -52,7 +56,9 @@ export default function SubmissionsPage() {
     .sort((a, b) => a.order - b.order)
     .map(d => d.id);
 
-  const filteredSubmissions = submissions.filter(sub => {
+  const targetSubmissions = activeTab === "Tasks" ? submissions : descriptiveSubmissions;
+
+  const filteredSubmissions = targetSubmissions.filter(sub => {
     const matchesSearch = sub.userName?.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           sub.dayTitle?.toLowerCase().includes(searchQuery.toLowerCase());
     const subStatus = sub.status || "Pending Review";
@@ -113,9 +119,25 @@ export default function SubmissionsPage() {
         <h1 className="text-4xl font-display font-black tracking-tighter uppercase text-black dark:text-white">
           Submissions.
         </h1>
-        <p className="text-black/40 dark:text-white/40 mt-2 font-mono text-xs tracking-wider uppercase">
+        <p className="text-black/40 dark:text-white/40 mt-2 font-mono text-xs tracking-wider uppercase mb-6">
           {filteredSubmissions.length} SUBMISSION_NODES LOADED
         </p>
+        
+        {/* Tabs */}
+        <div className="flex gap-4">
+          <button 
+            onClick={() => setActiveTab("Tasks")} 
+            className={`font-mono text-xs tracking-widest uppercase px-6 py-2 border-b-2 transition-colors ${activeTab === "Tasks" ? "border-black dark:border-white text-black dark:text-white font-bold" : "border-transparent text-black/40 dark:text-white/40 hover:text-black hover:border-black/20 dark:hover:text-white dark:hover:border-white/20"}`}
+          >
+            Tasks ({submissions.length})
+          </button>
+          <button 
+            onClick={() => setActiveTab("Descriptive")} 
+            className={`font-mono text-xs tracking-widest uppercase px-6 py-2 border-b-2 transition-colors ${activeTab === "Descriptive" ? "border-black dark:border-white text-black dark:text-white font-bold" : "border-transparent text-black/40 dark:text-white/40 hover:text-black hover:border-black/20 dark:hover:text-white dark:hover:border-white/20"}`}
+          >
+            Descriptive ({descriptiveSubmissions.length})
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -196,7 +218,7 @@ export default function SubmissionsPage() {
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-black/[0.06] dark:border-white/[0.06] bg-[#F8F9FA] dark:bg-[#111111]">
-                {["STUDENT", "TASK_NODE", "SUBMISSION_LINK", "SCORE", "STATUS", "ACTION"].map(col => (
+                {(activeTab === "Tasks" ? ["STUDENT", "TASK_NODE", "SUBMISSION_LINK", "SCORE", "STATUS", "ACTION"] : ["STUDENT", "DAY_NODE", "ANSWERS", "SCORE", "STATUS", "ACTION"]).map(col => (
                   <th key={col} className="px-5 py-4 font-mono text-[9px] tracking-[0.25em] text-black/30 dark:text-white/30 uppercase font-bold">
                     {col}
                   </th>
@@ -223,44 +245,85 @@ export default function SubmissionsPage() {
                     <span className="font-mono text-xs text-black/80 dark:text-white/80 block leading-relaxed break-words">{sub.dayTitle}</span>
                   </td>
                   <td className="px-5 py-4">
-                    {sub.link ? (
-                      <a href={sub.link} target="_blank" rel="noreferrer" className="font-mono text-xs text-black dark:text-white underline underline-offset-4 hover:text-black/60 dark:hover:text-white/60 transition-colors flex items-center gap-1">
-                        VIEW_LINK
-                        <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none">
-                          <path d="M2 10L10 2M5 2h5v5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                        </svg>
-                      </a>
+                    {activeTab === "Tasks" ? (
+                      sub.link ? (
+                        <a href={sub.link} target="_blank" rel="noreferrer" className="font-mono text-xs text-black dark:text-white underline underline-offset-4 hover:text-black/60 dark:hover:text-white/60 transition-colors flex items-center gap-1">
+                          VIEW_LINK
+                          <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none">
+                            <path d="M2 10L10 2M5 2h5v5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                          </svg>
+                        </a>
+                      ) : (
+                        <span className="font-mono text-xs text-black/20 dark:text-white/20">NULL</span>
+                      )
                     ) : (
-                      <span className="font-mono text-xs text-black/20 dark:text-white/20">NULL</span>
+                      <div className="max-h-32 w-64 overflow-y-auto text-xs space-y-3 pr-2 custom-scrollbar">
+                        {sub.answers?.map((ans, idx) => (
+                          <div key={idx} className="bg-black/5 dark:bg-white/5 p-2 rounded">
+                            <p className="font-bold mb-1 break-words">Q: {ans.question}</p>
+                            <p className="text-black/70 dark:text-white/70 break-words">A: {ans.answer}</p>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </td>
                   <td className="px-5 py-4">
-                    {sub.status === "Approved" && editingId !== sub._id ? (
-                      <span className="font-mono text-[10px] text-black dark:text-white font-bold tracking-widest">
-                        {sub.awardedScore !== undefined ? sub.awardedScore : sub.maxPoints} / {sub.maxPoints}
-                      </span>
+                    {activeTab === "Tasks" ? (
+                      sub.status === "Approved" && editingId !== sub._id ? (
+                        <span className="font-mono text-[10px] text-black dark:text-white font-bold tracking-widest">
+                          {sub.awardedScore !== undefined ? sub.awardedScore : sub.maxPoints} / {sub.maxPoints}
+                        </span>
+                      ) : (
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min="0"
+                            max={sub.maxPoints}
+                            value={scores[sub._id] !== undefined ? scores[sub._id] : (sub.awardedScore !== undefined ? sub.awardedScore : sub.maxPoints)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === "") {
+                                setScores({ ...scores, [sub._id]: "" });
+                                return;
+                              }
+                              const num = parseInt(val);
+                              if (!isNaN(num)) {
+                                setScores({ ...scores, [sub._id]: Math.min(Math.max(num, 0), sub.maxPoints) });
+                              }
+                            }}
+                            className="w-6 px-0 bg-transparent border-b border-black/20 dark:border-white/20 font-mono text-[10px] text-center focus:outline-none focus:border-black dark:focus:border-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                          <span className="font-mono text-[10px] text-black/50 dark:text-white/50 whitespace-nowrap">/ {sub.maxPoints}</span>
+                        </div>
+                      )
                     ) : (
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="number"
-                          min="0"
-                          max={sub.maxPoints}
-                          value={scores[sub._id] !== undefined ? scores[sub._id] : (sub.awardedScore !== undefined ? sub.awardedScore : sub.maxPoints)}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (val === "") {
-                              setScores({ ...scores, [sub._id]: "" });
-                              return;
-                            }
-                            const num = parseInt(val);
-                            if (!isNaN(num)) {
-                              setScores({ ...scores, [sub._id]: Math.min(Math.max(num, 0), sub.maxPoints) });
-                            }
-                          }}
-                          className="w-6 px-0 bg-transparent border-b border-black/20 dark:border-white/20 font-mono text-[10px] text-center focus:outline-none focus:border-black dark:focus:border-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                        />
-                        <span className="font-mono text-[10px] text-black/50 dark:text-white/50 whitespace-nowrap">/ {sub.maxPoints}</span>
-                      </div>
+                      sub.status === "Reviewed" && editingId !== sub._id ? (
+                        <span className="font-mono text-[10px] text-black dark:text-white font-bold tracking-widest">
+                          {sub.pointsAwarded !== undefined ? sub.pointsAwarded : 0} / 3
+                        </span>
+                      ) : (
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min="0"
+                            max={3}
+                            value={descScores[sub._id] !== undefined ? descScores[sub._id] : (sub.pointsAwarded || 0)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === "") {
+                                setDescScores({ ...descScores, [sub._id]: "" });
+                                return;
+                              }
+                              const num = parseInt(val);
+                              if (!isNaN(num)) {
+                                setDescScores({ ...descScores, [sub._id]: Math.min(Math.max(num, 0), 3) });
+                              }
+                            }}
+                            className="w-6 px-0 bg-transparent border-b border-black/20 dark:border-white/20 font-mono text-[10px] text-center focus:outline-none focus:border-black dark:focus:border-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                          <span className="font-mono text-[10px] text-black/50 dark:text-white/50 whitespace-nowrap">/ 3</span>
+                        </div>
+                      )
                     )}
                   </td>
                   <td className="px-5 py-4">
@@ -270,19 +333,32 @@ export default function SubmissionsPage() {
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-2">
-                      {sub.status !== "Approved" || editingId === sub._id ? (
+                      {sub.status !== "Approved" && sub.status !== "Reviewed" || editingId === sub._id ? (
                         <>
                           <button
-                            onClick={() => {
-                              if (window.confirm(`Are you sure you want to ${sub.status === "Approved" ? "save changes" : "approve"} this submission?`)) {
-                                handleUpdate(sub._id, "Approved", scores[sub._id] !== undefined ? scores[sub._id] : (sub.awardedScore !== undefined ? sub.awardedScore : sub.maxPoints));
+                            onClick={async () => {
+                              if (activeTab === "Tasks") {
+                                if (window.confirm(`Are you sure you want to ${sub.status === "Approved" ? "save changes" : "approve"} this submission?`)) {
+                                  handleUpdate(sub._id, "Approved", scores[sub._id] !== undefined ? scores[sub._id] : (sub.awardedScore !== undefined ? sub.awardedScore : sub.maxPoints));
+                                }
+                              } else {
+                                if (window.confirm(`Are you sure you want to save the score for this questionnaire?`)) {
+                                  try {
+                                    await reviewDescriptiveSubmission({ submissionId: sub._id, pointsAwarded: descScores[sub._id] !== undefined ? descScores[sub._id] : (sub.pointsAwarded || 0) });
+                                    setSuccessId(sub._id);
+                                    setTimeout(() => setSuccessId(null), 2000);
+                                    setEditingId(null);
+                                  } catch (e) {
+                                    alert("Failed to review");
+                                  }
+                                }
                               }
                             }}
                             className="font-mono text-[9px] uppercase tracking-wider px-3 py-1.5 rounded border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/30 transition-colors"
                           >
-                            {sub.status === "Approved" ? "SAVE" : "APPROVE"}
+                            {sub.status === "Approved" || sub.status === "Reviewed" ? "SAVE" : "APPROVE"}
                           </button>
-                          {sub.status === "Approved" ? (
+                          {sub.status === "Approved" || sub.status === "Reviewed" ? (
                             <button
                               onClick={() => setEditingId(null)}
                               className="font-mono text-[9px] uppercase tracking-wider px-3 py-1.5 rounded border border-black/20 dark:border-white/20 text-black/60 dark:text-white/60 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
@@ -290,16 +366,18 @@ export default function SubmissionsPage() {
                               CANCEL
                             </button>
                           ) : (
-                            <button
-                              onClick={() => {
-                                if (window.confirm("Are you sure you want to mark this submission for revision?")) {
-                                  handleUpdate(sub._id, "Needs Revision");
-                                }
-                              }}
-                              className="font-mono text-[9px] uppercase tracking-wider px-3 py-1.5 rounded border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 transition-colors"
-                            >
-                              REVISE
-                            </button>
+                            activeTab === "Tasks" && (
+                              <button
+                                onClick={() => {
+                                  if (window.confirm("Are you sure you want to mark this submission for revision?")) {
+                                    handleUpdate(sub._id, "Needs Revision");
+                                  }
+                                }}
+                                className="font-mono text-[9px] uppercase tracking-wider px-3 py-1.5 rounded border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 transition-colors"
+                              >
+                                REVISE
+                              </button>
+                            )
                           )}
                         </>
                       ) : (
@@ -325,7 +403,7 @@ export default function SubmissionsPage() {
                         </motion.span>
                       )}
                       
-                      {currentUser?.role === "admin" && (
+                      {currentUser?.role === "admin" && activeTab === "Tasks" && (
                         <button
                           onClick={() => {
                             if (window.confirm("Are you sure you want to permanently delete this submission? This action cannot be undone and any awarded points will be deducted.")) {
@@ -385,63 +463,117 @@ export default function SubmissionsPage() {
               <div className="grid grid-cols-2 gap-4 mb-4">
                 <div>
                   <span className="font-mono text-[8px] text-black/30 dark:text-white/30 uppercase tracking-widest block mb-1">LINK</span>
-                  {sub.link ? (
-                    <a href={sub.link} target="_blank" rel="noreferrer" className="font-mono text-xs text-black dark:text-white underline underline-offset-4 hover:text-black/60 dark:hover:text-white/60 transition-colors flex items-center gap-1 w-fit">
-                      VIEW_LINK
-                      <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none">
-                        <path d="M2 10L10 2M5 2h5v5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                    </a>
+                  {activeTab === "Tasks" ? (
+                    sub.link ? (
+                      <a href={sub.link} target="_blank" rel="noreferrer" className="font-mono text-xs text-black dark:text-white underline underline-offset-4 hover:text-black/60 dark:hover:text-white/60 transition-colors flex items-center gap-1 w-fit">
+                        VIEW_LINK
+                        <svg className="w-3 h-3" viewBox="0 0 12 12" fill="none">
+                          <path d="M2 10L10 2M5 2h5v5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                        </svg>
+                      </a>
+                    ) : (
+                      <span className="font-mono text-[10px] text-black/20 dark:text-white/20">NULL</span>
+                    )
                   ) : (
-                    <span className="font-mono text-[10px] text-black/20 dark:text-white/20">NULL</span>
+                    <div className="max-h-32 overflow-y-auto text-xs space-y-3 pr-2 custom-scrollbar">
+                      {sub.answers?.map((ans, idx) => (
+                        <div key={idx} className="bg-black/5 dark:bg-white/5 p-2 rounded">
+                          <p className="font-bold mb-1 break-words">Q: {ans.question}</p>
+                          <p className="text-black/70 dark:text-white/70 break-words">A: {ans.answer}</p>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
                 <div>
                   <span className="font-mono text-[8px] text-black/30 dark:text-white/30 uppercase tracking-widest block mb-1">SCORE</span>
-                  {sub.status === "Approved" && editingId !== sub._id ? (
-                    <span className="font-mono text-xs text-black dark:text-white font-bold tracking-widest">
-                      {sub.awardedScore !== undefined ? sub.awardedScore : sub.maxPoints} / {sub.maxPoints}
-                    </span>
+                  {activeTab === "Tasks" ? (
+                    sub.status === "Approved" && editingId !== sub._id ? (
+                      <span className="font-mono text-xs text-black dark:text-white font-bold tracking-widest">
+                        {sub.awardedScore !== undefined ? sub.awardedScore : sub.maxPoints} / {sub.maxPoints}
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min="0"
+                          max={sub.maxPoints}
+                          value={scores[sub._id] !== undefined ? scores[sub._id] : (sub.awardedScore !== undefined ? sub.awardedScore : sub.maxPoints)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === "") {
+                              setScores({ ...scores, [sub._id]: "" });
+                              return;
+                            }
+                            const num = parseInt(val);
+                            if (!isNaN(num)) {
+                              setScores({ ...scores, [sub._id]: Math.min(Math.max(num, 0), sub.maxPoints) });
+                            }
+                          }}
+                          className="w-6 px-0 bg-transparent border-b border-black/20 dark:border-white/20 font-mono text-[10px] text-center focus:outline-none focus:border-black dark:focus:border-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <span className="font-mono text-[10px] text-black/50 dark:text-white/50 whitespace-nowrap">/ {sub.maxPoints}</span>
+                      </div>
+                    )
                   ) : (
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="number"
-                        min="0"
-                        max={sub.maxPoints}
-                        value={scores[sub._id] !== undefined ? scores[sub._id] : (sub.awardedScore !== undefined ? sub.awardedScore : sub.maxPoints)}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === "") {
-                            setScores({ ...scores, [sub._id]: "" });
-                            return;
-                          }
-                          const num = parseInt(val);
-                          if (!isNaN(num)) {
-                            setScores({ ...scores, [sub._id]: Math.min(Math.max(num, 0), sub.maxPoints) });
-                          }
-                        }}
-                        className="w-6 px-0 bg-transparent border-b border-black/20 dark:border-white/20 font-mono text-[10px] text-center focus:outline-none focus:border-black dark:focus:border-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                      />
-                      <span className="font-mono text-[10px] text-black/50 dark:text-white/50 whitespace-nowrap">/ {sub.maxPoints}</span>
-                    </div>
+                    sub.status === "Reviewed" && editingId !== sub._id ? (
+                      <span className="font-mono text-xs text-black dark:text-white font-bold tracking-widest">
+                        {sub.pointsAwarded !== undefined ? sub.pointsAwarded : 0} / 3
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min="0"
+                          max={3}
+                          value={descScores[sub._id] !== undefined ? descScores[sub._id] : (sub.pointsAwarded || 0)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === "") {
+                              setDescScores({ ...descScores, [sub._id]: "" });
+                              return;
+                            }
+                            const num = parseInt(val);
+                            if (!isNaN(num)) {
+                              setDescScores({ ...descScores, [sub._id]: Math.min(Math.max(num, 0), 3) });
+                            }
+                          }}
+                          className="w-6 px-0 bg-transparent border-b border-black/20 dark:border-white/20 font-mono text-[10px] text-center focus:outline-none focus:border-black dark:focus:border-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <span className="font-mono text-[10px] text-black/50 dark:text-white/50 whitespace-nowrap">/ 3</span>
+                      </div>
+                    )
                   )}
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-black/[0.04] dark:border-white/[0.04]">
-                {sub.status !== "Approved" || editingId === sub._id ? (
+                {sub.status !== "Approved" && sub.status !== "Reviewed" || editingId === sub._id ? (
                   <>
                     <button
-                      onClick={() => {
-                        if (window.confirm(`Are you sure you want to ${sub.status === "Approved" ? "save changes" : "approve"} this submission?`)) {
-                          handleUpdate(sub._id, "Approved", scores[sub._id] !== undefined ? scores[sub._id] : (sub.awardedScore !== undefined ? sub.awardedScore : sub.maxPoints));
+                      onClick={async () => {
+                        if (activeTab === "Tasks") {
+                          if (window.confirm(`Are you sure you want to ${sub.status === "Approved" ? "save changes" : "approve"} this submission?`)) {
+                            handleUpdate(sub._id, "Approved", scores[sub._id] !== undefined ? scores[sub._id] : (sub.awardedScore !== undefined ? sub.awardedScore : sub.maxPoints));
+                          }
+                        } else {
+                          if (window.confirm(`Are you sure you want to save the score for this questionnaire?`)) {
+                            try {
+                              await reviewDescriptiveSubmission({ submissionId: sub._id, pointsAwarded: descScores[sub._id] !== undefined ? descScores[sub._id] : (sub.pointsAwarded || 0) });
+                              setSuccessId(sub._id);
+                              setTimeout(() => setSuccessId(null), 2000);
+                              setEditingId(null);
+                            } catch (e) {
+                              alert("Failed to review");
+                            }
+                          }
                         }
                       }}
                       className="flex-1 font-mono text-[9px] uppercase tracking-wider px-3 py-2 rounded border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/30 transition-colors text-center"
                     >
-                      {sub.status === "Approved" ? "SAVE" : "APPROVE"}
+                      {sub.status === "Approved" || sub.status === "Reviewed" ? "SAVE" : "APPROVE"}
                     </button>
-                    {sub.status === "Approved" ? (
+                    {sub.status === "Approved" || sub.status === "Reviewed" ? (
                       <button
                         onClick={() => setEditingId(null)}
                         className="font-mono text-[9px] uppercase tracking-wider px-3 py-2 rounded border border-black/20 dark:border-white/20 text-black/60 dark:text-white/60 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
@@ -449,16 +581,18 @@ export default function SubmissionsPage() {
                         CANCEL
                       </button>
                     ) : (
-                      <button
-                        onClick={() => {
-                          if (window.confirm("Are you sure you want to mark this submission for revision?")) {
-                            handleUpdate(sub._id, "Needs Revision");
-                          }
-                        }}
-                        className="flex-1 font-mono text-[9px] uppercase tracking-wider px-3 py-2 rounded border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 transition-colors text-center"
-                      >
-                        REVISE
-                      </button>
+                      activeTab === "Tasks" && (
+                        <button
+                          onClick={() => {
+                            if (window.confirm("Are you sure you want to mark this submission for revision?")) {
+                              handleUpdate(sub._id, "Needs Revision");
+                            }
+                          }}
+                          className="flex-1 font-mono text-[9px] uppercase tracking-wider px-3 py-2 rounded border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 transition-colors text-center"
+                        >
+                          REVISE
+                        </button>
+                      )
                     )}
                   </>
                 ) : (
@@ -484,7 +618,7 @@ export default function SubmissionsPage() {
                   </motion.span>
                 )}
                 
-                {currentUser?.role === "admin" && (
+                {currentUser?.role === "admin" && activeTab === "Tasks" && (
                   <button
                     onClick={() => {
                       if (window.confirm("Are you sure you want to permanently delete this submission? This action cannot be undone and any awarded points will be deducted.")) {

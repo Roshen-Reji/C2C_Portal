@@ -476,15 +476,18 @@ export const getUserPointsBreakdown = query({
 
     const progressDocs = await ctx.db.query("userProgress").withIndex("by_userId", (q) => q.eq("userId", args.targetUserId)).collect();
     const submissions = await ctx.db.query("submissions").withIndex("by_userId", (q) => q.eq("userId", args.targetUserId)).collect();
+    const descSubmissions = await ctx.db.query("descriptiveSubmissions").withIndex("by_userId", (q) => q.eq("userId", args.targetUserId)).collect();
 
     const progressByDay = new Map(progressDocs.map(p => [p.dayId, p]));
     const submissionsByDay = new Map(submissions.map(s => [s.dayId, s]));
+    const descSubmissionsByDay = new Map(descSubmissions.map(s => [s.dayId, s]));
 
     let totalCalculatedPoints = 0;
 
     const breakdown = unlockedDays.map(({ day, week }) => {
       const progress = progressByDay.get(day._id);
       const submission = submissionsByDay.get(day._id);
+      const descSub = descSubmissionsByDay.get(day._id);
 
       let quizPoints = 0;
       let quizCompletedAt = null;
@@ -504,7 +507,16 @@ export const getUserPointsBreakdown = query({
         taskCompletedAt = submission.submittedAt;
       }
 
-      const totalPointsForDay = quizPoints + taskPoints;
+      let attendancePoints = 0;
+      if (progress && progress.attendanceMarked) {
+        if (descSub && descSub.pointsAwarded !== undefined) {
+          attendancePoints = descSub.pointsAwarded;
+        } else {
+          attendancePoints = 5;
+        }
+      }
+
+      const totalPointsForDay = quizPoints + taskPoints + attendancePoints;
       totalCalculatedPoints += totalPointsForDay;
 
       return {
@@ -519,6 +531,7 @@ export const getUserPointsBreakdown = query({
         taskPoints,
         maxTaskPoints: (submission && submission.isLate ? day.taskPointsLate : day.taskPointsOnTime) || 0,
         taskCompletedAt,
+        attendancePoints,
         totalPointsForDay,
       };
     });

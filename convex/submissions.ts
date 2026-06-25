@@ -333,3 +333,145 @@ export const deleteSubmission = mutation({
     await ctx.db.delete(args.submissionId);
   }
 });
+
+export const submitDescriptiveAnswers = mutation({
+  args: {
+    dayId: v.id("days"),
+    answers: v.array(v.object({ question: v.string(), answer: v.string() })),
+  },
+  handler: async (ctx, args) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) throw new Error("UNAUTHORIZED");
+    
+    const existing = await ctx.db.query("descriptiveSubmissions")
+      .withIndex("by_userId_dayId", q => q.eq("userId", userId).eq("dayId", args.dayId))
+      .first();
+      
+    if (existing) {
+      throw new Error("Already submitted descriptive answers for this day");
+    }
+
+    await ctx.db.insert("descriptiveSubmissions", {
+      userId,
+      dayId: args.dayId,
+      answers: args.answers,
+      status: "Pending Review",
+      submittedAt: Date.now(),
+    });
+  }
+});
+
+export const getDescriptiveSubmissions = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await checkReviewer(ctx);
+    const user = await ctx.db.get(userId);
+    
+    let submissions = [];
+    const userMap = new Map();
+
+    if (user?.role === "volunteer") {
+      const assignedStudents = await ctx.db.query("users")
+        .withIndex("by_assignedVolunteerId", q => q.eq("assignedVolunteerId", userId))
+        .collect();
+      
+      for (const s of assignedStudents) {
+        userMap.set(s._id, s);
+        const studentSubs = await ctx.db.query("descriptiveSubmissions")
+          .withIndex("by_userId", q => q.eq("userId", s._id))
+          .collect();
+        submissions.push(...studentSubs);
+      }
+    } else {
+      submissions = await ctx.db.query("descriptiveSubmissions").collect();
+      const allUsers = await ctx.db.query("users").collect();
+      for (const u of allUsers) {
+        userMap.set(u._id, u);
+      }
+    }
+
+    const allDays = await ctx.db.query("days").collect();
+    const dayMap = new Map(allDays.map(d => [d._id, d]));
+
+    return submissions.map(sub => {
+      const student = userMap.get(sub.userId);
+      const day = dayMap.get(sub.dayId);
+      return {
+        ...sub,
+        userName: student?.name || student?.email || "Unknown",
+        dayTitle: day?.title || "Unknown Day"
+      };
+    }).sort((a, b) => b.submittedAt - a.submittedAt);
+  }
+});
+
+export const reviewDescriptiveSubmission = mutation({
+  args: {
+    submissionId: v.id("descriptiveSubmissions"),
+    pointsAwarded: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const reviewerId = await checkReviewer(ctx);
+    const submission = await ctx.db.get(args.submissionId);
+    if (!submission) throw new Error("Not found");
+    
+    const oldPoints = submission.pointsAwarded || 0;
+    const diff = args.pointsAwarded - oldPoints;
+
+    // update submission
+    await ctx.db.patch(args.submissionId, {
+      status: "Reviewed",
+      pointsAwarded: args.pointsAwarded,
+      reviewedBy: reviewerId,
+      reviewedAt: Date.now(),
+    });
+
+    if (diff !== 0) {
+      const user = await ctx.db.get(submission.userId);
+      if (user) {
+        await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) + diff) });
+      }
+    }
+
+    // Mark attendance if >= 1 points
+    if (args.pointsAwarded >= 1) {
+      const progress = await ctx.db.query("userProgress")
+        .withIndex("by_userId_dayId", q => q.eq("userId", submission.userId).eq("dayId", submission.dayId))
+        .first();
+        
+      if (progress) {
+        await ctx.db.patch(progress._id, { attendanceMarked: true });
+      } else {
+        await ctx.db.insert("userProgress", {
+          userId: submission.userId,
+          dayId: submission.dayId,
+          attendanceMarked: true,
+          videoCompleted: false,
+          quizCompleted: false,
+          submissionCompleted: false,
+          overallCompleted: false,
+          videoWatchPercent: 0,
+        });
+      }
+    } else if (args.pointsAwarded === 0 && (submission.pointsAwarded || 0) >= 1) {
+      // Unmark attendance if they drop the score to 0
+      const progress = await ctx.db.query("userProgress")
+        .withIndex("by_userId_dayId", q => q.eq("userId", submission.userId).eq("dayId", submission.dayId))
+        .first();
+      if (progress) {
+        await ctx.db.patch(progress._id, { attendanceMarked: false });
+      }
+    }
+  }
+});
+
+export const getDescriptiveSubmission = query({
+  args: { dayId: v.id("days") },
+  handler: async (ctx, args) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) return null;
+    return await ctx.db.query("descriptiveSubmissions")
+      .withIndex("by_userId_dayId", q => q.eq("userId", userId).eq("dayId", args.dayId))
+      .first();
+  }
+});
