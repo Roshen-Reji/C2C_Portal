@@ -24,6 +24,10 @@ export default function CompletionPage() {
   const [scoreCriteriaEnabled, setScoreCriteriaEnabled] = useState(true);
   const [scoreThresholdPercent, setScoreThresholdPercent] = useState(70);
 
+  // Attendance Criteria State
+  const [attendanceCriteriaEnabled, setAttendanceCriteriaEnabled] = useState(true);
+  const [attendanceThresholdPercent, setAttendanceThresholdPercent] = useState(70);
+
   // Filters State
   const [search, setSearch] = useState("");
   const [eligibilityFilter, setEligibilityFilter] = useState("All"); // "All" | "Eligible" | "Ineligible"
@@ -55,6 +59,7 @@ export default function CompletionPage() {
     const totalTasks = reportData.totalTasks;
     const totalQuizzes = reportData.totalQuizzes;
     const totalPossiblePoints = reportData.totalPossiblePoints;
+    const totalAttendanceDays = reportData.totalAttendanceDays || 0;
 
     return reportData.report.map((student) => {
       // 1. Verify Tasks Criteria
@@ -80,19 +85,30 @@ export default function CompletionPage() {
         scoreOk = scorePercentage >= scoreThresholdPercent;
       }
 
+      // 4. Verify Attendance Criteria
+      let attendanceOk = true;
+      const attendancePercentage = totalAttendanceDays > 0
+        ? (student.completedAttendanceCount / totalAttendanceDays) * 100
+        : 0;
+      if (attendanceCriteriaEnabled) {
+        attendanceOk = totalAttendanceDays === 0 || attendancePercentage >= attendanceThresholdPercent;
+      }
+
       // Overall refund/completion eligibility
-      const isEligible = taskOk && quizOk && scoreOk;
+      const isEligible = taskOk && quizOk && scoreOk && attendanceOk;
 
       return {
         ...student,
         scorePercentage,
+        attendancePercentage,
         isEligible,
         taskOk,
         quizOk,
         scoreOk,
+        attendanceOk,
       };
     });
-  }, [reportData, taskCriteria, quizCriteria, scoreCriteriaEnabled, scoreThresholdPercent]);
+  }, [reportData, taskCriteria, quizCriteria, scoreCriteriaEnabled, scoreThresholdPercent, attendanceCriteriaEnabled, attendanceThresholdPercent]);
 
   // Apply UI Filters (search, eligibility, volunteer)
   const filteredReport = useMemo(() => {
@@ -168,6 +184,8 @@ export default function CompletionPage() {
       "Tasks Condition Passed",
       "Quizzes Condition Passed",
       "Score Condition Passed",
+      "Attendance Percentage",
+      "Attendance Condition Passed",
       "Eligible for Refund"
     ];
 
@@ -187,6 +205,8 @@ export default function CompletionPage() {
       r.taskOk ? "YES" : "NO",
       r.quizOk ? "YES" : "NO",
       r.scoreOk ? "YES" : "NO",
+      r.attendancePercentage.toFixed(1) + "%",
+      r.attendanceOk ? "YES" : "NO",
       r.isEligible ? "YES" : "NO",
     ]);
 
@@ -293,7 +313,7 @@ export default function CompletionPage() {
           <p className="font-mono text-[10px] tracking-widest text-black/40 dark:text-white/40 uppercase mt-1">Adjust completion rules and score requirements dynamically</p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-black/[0.04] dark:border-white/[0.04]">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 pt-4 border-t border-black/[0.04] dark:border-white/[0.04]">
           {/* Task Completion Criteria */}
           <div className="space-y-3">
             <label className="block font-mono text-[10px] tracking-widest text-black/50 dark:text-white/50 uppercase">Tasks Criteria</label>
@@ -341,6 +361,58 @@ export default function CompletionPage() {
             <p className="font-mono text-[9px] text-black/30 dark:text-white/30 uppercase">
               {quizCriteria === "completed" && "* Student must have submitted all quizzes in the bootcamp"}
               {quizCriteria === "none" && "* Quiz completion status will be ignored"}
+            </p>
+          </div>
+
+          {/* Attendance Criteria */}
+          <div className="space-y-3">
+            <div className="flex justify-between items-center">
+              <label className="flex items-center gap-2 font-mono text-[10px] tracking-widest text-black/50 dark:text-white/50 uppercase cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={attendanceCriteriaEnabled}
+                  onChange={(e) => { setAttendanceCriteriaEnabled(e.target.checked); setCurrentPage(1); }}
+                  className="rounded border-black/10 dark:border-white/10 accent-black dark:accent-white w-3.5 h-3.5"
+                />
+                Require Minimum Attendance
+              </label>
+              {attendanceCriteriaEnabled && (
+                <span className="font-mono text-[10px] font-bold bg-black/5 dark:bg-white/5 px-2 py-0.5 rounded text-black dark:text-white">
+                  {attendanceThresholdPercent}%
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-4 py-2">
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                disabled={!attendanceCriteriaEnabled}
+                value={attendanceThresholdPercent}
+                onChange={(e) => { setAttendanceThresholdPercent(parseInt(e.target.value)); setCurrentPage(1); }}
+                className="flex-1 accent-black dark:accent-white disabled:opacity-30 cursor-pointer"
+              />
+              <input
+                type="number"
+                min="0"
+                max="100"
+                disabled={!attendanceCriteriaEnabled}
+                value={attendanceThresholdPercent}
+                onChange={(e) => {
+                  let val = parseInt(e.target.value) || 0;
+                  val = Math.max(0, Math.min(100, val));
+                  setAttendanceThresholdPercent(val);
+                  setCurrentPage(1);
+                }}
+                className="w-14 bg-white dark:bg-[#0a0a0a] border border-black/[0.1] dark:border-white/[0.1] rounded px-2 py-1 font-mono text-xs text-center focus:outline-none disabled:opacity-30 text-black dark:text-white"
+              />
+            </div>
+            <p className="font-mono text-[9px] text-black/30 dark:text-white/30 uppercase">
+              {attendanceCriteriaEnabled 
+                ? `* Student must attend at least ${attendanceThresholdPercent}% of tracked days`
+                : "* Attendance threshold is currently inactive"}
             </p>
           </div>
 
@@ -477,6 +549,7 @@ export default function CompletionPage() {
                   "ASSIGNED STAFF",
                   "TASKS PROGRESS",
                   "QUIZZES",
+                  "ATTENDANCE",
                   "TOTAL POINTS / GRADE",
                   "REFUND ELIGIBLE",
                   "DETAILS"
@@ -531,6 +604,16 @@ export default function CompletionPage() {
                     </p>
                   </td>
 
+                  {/* Attendance */}
+                  <td className="px-4 py-4 whitespace-nowrap">
+                    <p className={`font-mono text-xs ${getConditionStyle(!attendanceCriteriaEnabled || student.attendanceOk)}`}>
+                      {student.completedAttendanceCount}/{reportData?.totalAttendanceDays || 0} DAYS
+                    </p>
+                    <p className="font-mono text-[10px] mt-1 text-black/50 dark:text-white/50">
+                      {student.attendancePercentage.toFixed(1)}%
+                    </p>
+                  </td>
+
                   {/* Total Points / Grade */}
                   <td className="px-4 py-4 whitespace-nowrap">
                     <p className="font-mono text-xs font-bold text-black dark:text-white">
@@ -565,7 +648,7 @@ export default function CompletionPage() {
 
               {filteredReport.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-20 text-center">
+                  <td colSpan={8} className="px-4 py-20 text-center">
                     <p className="font-mono text-[10px] tracking-widest text-black/20 dark:text-white/20 uppercase">
                       NO_STUDENTS_FOUND // REGISTRY_EMPTY_OR_FILTERS_TOO_STRICT
                     </p>

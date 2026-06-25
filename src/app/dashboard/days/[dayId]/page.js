@@ -75,6 +75,7 @@ export default function DayViewerPage() {
   const progress = useQuery(api.content.getDayProgress, { dayId });
   const submission = useQuery(api.submissions.getSubmission, { dayId });
   const submitTask = useMutation(api.submissions.submitTask);
+  const submitDayFeedback = useMutation(api.content.submitDayFeedback);
   
   const [link, setLink] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -82,6 +83,9 @@ export default function DayViewerPage() {
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedbackResponse, setFeedbackResponse] = useState("");
   const [studentRating, setStudentRating] = useState(0);
+  const [attendanceFeedback, setAttendanceFeedback] = useState("");
+  const [attendanceSubmitting, setAttendanceSubmitting] = useState(false);
+  const [attendanceError, setAttendanceError] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -180,8 +184,35 @@ export default function DayViewerPage() {
           {/* Left Column (Main Content) */}
           <div className="lg:col-span-2 space-y-8">
             
-            {/* 1. Video */}
-            {videoId && (
+            {/* 1. Media/Meeting Section */}
+            {day.isLiveSession ? (
+              <div className="border border-blue-500/20 rounded-xl p-8 bg-blue-500/5 flex flex-col items-center justify-center text-center">
+                <div className="w-16 h-16 rounded-full bg-blue-500/10 flex items-center justify-center mb-4">
+                  <svg className="w-8 h-8 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                  </svg>
+                </div>
+                <h3 className="font-display font-black tracking-tight text-xl text-black dark:text-white uppercase mb-2">Live Session</h3>
+                {day.googleMeetLink ? (
+                  <>
+                    <p className="font-mono text-xs text-black/60 dark:text-white/60 mb-6 max-w-md">Join the live interactive session for this module. Make sure to join on time.</p>
+                    <a 
+                      href={day.googleMeetLink} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-mono text-[10px] uppercase tracking-widest font-bold transition-all hover:scale-105"
+                    >
+                      <span>Join Google Meet</span>
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+                        <path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                    </a>
+                  </>
+                ) : (
+                  <p className="font-mono text-xs text-black/40 dark:text-white/40 uppercase tracking-widest bg-black/5 dark:bg-white/5 px-4 py-2 rounded border border-black/10 dark:border-white/10">Meeting link will be shared later</p>
+                )}
+              </div>
+            ) : videoId ? (
               <div className="aspect-video rounded-xl overflow-hidden border border-black/[0.06] dark:border-white/[0.06] bg-black">
                 <iframe
                   src={`https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1`}
@@ -191,7 +222,7 @@ export default function DayViewerPage() {
                   className="w-full h-full"
                 />
               </div>
-            )}
+            ) : null}
 
             {/* 3. Lesson Brief */}
             {day.description && (
@@ -280,10 +311,125 @@ export default function DayViewerPage() {
                 </p>
               </div>
             )}
+
+            {/* Day Feedback for Attendance */}
+            {day.attendanceEnabled && !isLockedBefore && user?.role === "student" && (
+              <div className="border border-black/[0.06] dark:border-white/[0.06] rounded-xl p-6 bg-[#F8F9FA] dark:bg-[#111111]">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
+                    <svg className="w-4 h-4 text-blue-500" viewBox="0 0 16 16" fill="none">
+                      <path d="M2 3h12a1 1 0 011 1v7a1 1 0 01-1 1H5l-3 2V4a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+                      <path d="M5 7h6M5 9.5h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                  </div>
+                  <div>
+                    <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">DAY_FEEDBACK</p>
+                    <p className="font-mono text-[9px] text-black/40 dark:text-white/40">Submit feedback to mark your attendance</p>
+                  </div>
+                </div>
+
+                {progress?.attendanceMarked ? (
+                  <div className="p-4 border border-green-200 dark:border-green-800/30 bg-green-50 dark:bg-green-900/10 rounded-xl">
+                    <div className="flex items-center gap-2 mb-2">
+                      <svg className="w-4 h-4 text-green-600 dark:text-green-500" viewBox="0 0 16 16" fill="none">
+                        <path d="M3 8l4 4 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                      <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-green-700 dark:text-green-500">FEEDBACK_SUBMITTED</p>
+                    </div>
+                    {progress.feedbackResponse && (
+                      <p className="font-mono text-xs text-green-600/80 dark:text-green-500/80 mt-2 italic">"{progress.feedbackResponse}"</p>
+                    )}
+                  </div>
+                ) : (
+                  <form onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!attendanceFeedback.trim()) return;
+                    setAttendanceSubmitting(true);
+                    setAttendanceError("");
+                    try {
+                      await submitDayFeedback({ dayId, feedbackResponse: attendanceFeedback.trim() });
+                      setAttendanceFeedback("");
+                    } catch (err) {
+                      setAttendanceError(err.message || "Failed to submit feedback.");
+                    } finally {
+                      setAttendanceSubmitting(false);
+                    }
+                  }} className="space-y-3">
+                    <p className="font-mono text-sm text-black/60 dark:text-white/60 leading-relaxed">
+                      {day.attendanceFeedbackQuestion || "Share your thoughts on today's session to mark your attendance."}
+                    </p>
+                    <textarea
+                      value={attendanceFeedback}
+                      onChange={(e) => setAttendanceFeedback(e.target.value)}
+                      required
+                      rows={4}
+                      placeholder="Type your feedback here..."
+                      className="w-full border border-black/[0.12] dark:border-white/[0.12] rounded-lg px-4 py-3 font-mono text-sm outline-none focus:border-blue-500 dark:focus:border-blue-500 transition-colors bg-white dark:bg-[#0a0a0a] placeholder:text-black/20 dark:placeholder:text-white/20 text-black dark:text-white resize-none"
+                    />
+                    {attendanceError && (
+                      <p className="font-mono text-[10px] text-red-500 uppercase tracking-wider">{attendanceError}</p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={attendanceSubmitting || !attendanceFeedback.trim()}
+                      className="w-full bg-blue-600 hover:bg-blue-700 text-white font-mono text-[10px] uppercase tracking-wider rounded-lg py-3 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                    >
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+                        <path d="M2 3h12a1 1 0 011 1v7a1 1 0 01-1 1H5l-3 2V4a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+                      </svg>
+                      {attendanceSubmitting ? "SUBMITTING..." : "SUBMIT_FEEDBACK_&_MARK_ATTENDANCE"}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Right Column (Sidebar) */}
           <div className="lg:col-span-1 lg:sticky lg:top-8 space-y-8">
+
+            {/* Attendance Status Badge */}
+            {day.attendanceEnabled && user?.role === "student" && (
+              <div className={`border rounded-xl p-4 ${
+                progress?.attendanceMarked
+                  ? "border-green-200 dark:border-green-800/30 bg-green-50/50 dark:bg-green-900/10"
+                  : "border-amber-200 dark:border-amber-800/30 bg-amber-50/50 dark:bg-amber-900/10"
+              }`}>
+                <div className="flex items-center gap-3">
+                  {progress?.attendanceMarked ? (
+                    <div className="w-8 h-8 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
+                      <svg className="w-4 h-4 text-green-600 dark:text-green-500" viewBox="0 0 16 16" fill="none">
+                        <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="1.5" />
+                        <path d="M5 8.5l2 2 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </div>
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
+                      <svg className="w-4 h-4 text-amber-600 dark:text-amber-500" viewBox="0 0 16 16" fill="none">
+                        <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="1.5" />
+                        <path d="M8 4.5v4l2.5 1.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </div>
+                  )}
+                  <div>
+                    <p className={`font-mono text-[10px] font-bold uppercase tracking-wider ${
+                      progress?.attendanceMarked
+                        ? "text-green-700 dark:text-green-500"
+                        : "text-amber-700 dark:text-amber-500"
+                    }`}>
+                      {progress?.attendanceMarked ? "ATTENDANCE_MARKED" : "ATTENDANCE_PENDING"}
+                    </p>
+                    <p className={`font-mono text-[9px] mt-0.5 ${
+                      progress?.attendanceMarked
+                        ? "text-green-600/70 dark:text-green-500/70"
+                        : "text-amber-600/70 dark:text-amber-500/70"
+                    }`}>
+                      {progress?.attendanceMarked ? "Your attendance has been recorded" : "Submit feedback below to mark attendance"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
             
             {/* 2. Task Submission */}
             <div className="border border-black/[0.06] dark:border-white/[0.06] rounded-xl p-6 bg-[#F8F9FA] dark:bg-[#111111]">
