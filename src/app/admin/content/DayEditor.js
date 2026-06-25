@@ -43,6 +43,7 @@ export default function DayEditor({ dayId, onClose }) {
   });
   const [questions, setQuestions] = useState([]);
   const [references, setReferences] = useState([]);
+  const [descriptiveQuestions, setDescriptiveQuestions] = useState([]);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   
@@ -71,6 +72,7 @@ export default function DayEditor({ dayId, onClose }) {
         order: day.order || 0
       });
       setReferences(day.references || []);
+      setDescriptiveQuestions(day.descriptiveQuestions || []);
       setFeedbackEnabled(day.feedbackEnabled || false);
       setStarRatingEnabled(day.starRatingEnabled || false);
       setFeedbackQuestion(day.feedbackQuestion || "What did you think of today's session?");
@@ -108,6 +110,7 @@ export default function DayEditor({ dayId, onClose }) {
         taskPointsLate: parseInt(formData.taskPointsLate) || 0,
         order: parseInt(formData.order) || 0,
         references: references.filter(r => r.trim() !== ""),
+        descriptiveQuestions: descriptiveQuestions.filter(q => q.trim() !== ""),
         feedbackEnabled,
         starRatingEnabled,
         feedbackQuestion: feedbackEnabled ? feedbackQuestion : undefined,
@@ -436,6 +439,29 @@ export default function DayEditor({ dayId, onClose }) {
             />
           </div>
         )}
+      </div>
+
+      {/* Descriptive Questionnaire Section */}
+      <div className="mb-8 p-4 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-[#F8F9FA] dark:bg-[#111111]">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">DESCRIPTIVE_QUESTIONNAIRE</p>
+            <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mt-0.5">Add descriptive questions for students who did not attend live. Max 3 points total.</p>
+          </div>
+          <button onClick={() => setDescriptiveQuestions([...descriptiveQuestions, ""])} className="font-mono text-[8px] uppercase px-2 py-0.5 border border-black/10 dark:border-white/10 rounded hover:bg-black/5 dark:hover:bg-white/5 transition-colors">+ ADD</button>
+        </div>
+        <div className="space-y-2 mt-3">
+          {descriptiveQuestions.length === 0 ? (
+             <p className="font-mono text-[10px] text-black/30 dark:text-white/30 italic">No descriptive questions added.</p>
+          ) : (
+            descriptiveQuestions.map((q, idx) => (
+              <div key={idx} className="flex gap-2">
+                <input type="text" value={q} onChange={e => { const n = [...descriptiveQuestions]; n[idx] = e.target.value; setDescriptiveQuestions(n); }} placeholder="Question text..." className="flex-1 border border-black/[0.12] dark:border-white/[0.12] rounded-lg px-4 py-2.5 font-mono text-sm outline-none focus:border-black dark:focus:border-white transition-colors bg-white dark:bg-[#111111] text-black dark:text-white placeholder:text-black/20 dark:placeholder:text-white/20" />
+                <button onClick={() => setDescriptiveQuestions(descriptiveQuestions.filter((_, i) => i !== idx))} className="text-black/30 dark:text-white/30 hover:text-red-500 transition-colors px-2">×</button>
+              </div>
+            ))
+          )}
+        </div>
       </div>
 
       {/* Footer actions */}

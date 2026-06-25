@@ -74,8 +74,11 @@ export default function DayViewerPage() {
   const quiz = useQuery(api.content.getQuiz, { dayId });
   const progress = useQuery(api.content.getDayProgress, { dayId });
   const submission = useQuery(api.submissions.getSubmission, { dayId });
+  const descriptiveSubmission = useQuery(api.submissions.getDescriptiveSubmission, { dayId });
+  
   const submitTask = useMutation(api.submissions.submitTask);
   const submitDayFeedback = useMutation(api.content.submitDayFeedback);
+  const submitDescriptiveAnswers = useMutation(api.submissions.submitDescriptiveAnswers);
   
   const [link, setLink] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -86,6 +89,8 @@ export default function DayViewerPage() {
   const [attendanceFeedback, setAttendanceFeedback] = useState("");
   const [attendanceSubmitting, setAttendanceSubmitting] = useState(false);
   const [attendanceError, setAttendanceError] = useState("");
+  const [descriptiveAnswers, setDescriptiveAnswers] = useState({});
+  const [descSubmitting, setDescSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -267,7 +272,7 @@ export default function DayViewerPage() {
                     <span className="font-display font-black text-xl text-black dark:text-white leading-none">{progress.quizScore || 0}/{progress.quizTotal || quiz.questions.length}</span>
                   </div>
                 </div>
-              ) : progress?.attendanceMarked ? null : isLockedAfter ? (
+              ) : isLockedAfter ? (
                 <div className="flex items-center justify-between p-5 border border-red-200 dark:border-red-900/30 rounded-xl bg-red-50/50 dark:bg-red-900/10 opacity-70">
                   <div>
                     <p className="font-mono text-[9px] tracking-[0.3em] text-red-600/50 dark:text-red-400/50 uppercase mb-1">
@@ -309,6 +314,53 @@ export default function DayViewerPage() {
                 <p className="font-mono text-sm text-black/60 dark:text-white/60 leading-relaxed whitespace-pre-wrap">
                   <LinkifiedText>{day.taskDescription}</LinkifiedText>
                 </p>
+              </div>
+            )}
+
+            {/* 7. Descriptive Questionnaire */}
+            {day.descriptiveQuestions && day.descriptiveQuestions.length > 0 && !progress?.attendanceMarked && (
+              <div className="border border-black/[0.06] dark:border-white/[0.06] rounded-xl p-6 bg-[#F8F9FA] dark:bg-[#111111]">
+                <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-4">DESCRIPTIVE_QUESTIONNAIRE</p>
+                {descriptiveSubmission ? (
+                  <div className="p-4 border border-blue-200 dark:border-blue-800/30 bg-blue-50 dark:bg-blue-900/10 rounded-xl">
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-500 mb-2">STATUS: {descriptiveSubmission.status}</p>
+                    {descriptiveSubmission.pointsAwarded !== undefined && (
+                      <p className="font-mono text-sm text-blue-600/80 dark:text-blue-500/80">Points Awarded: {descriptiveSubmission.pointsAwarded} / 3</p>
+                    )}
+                  </div>
+                ) : (
+                  <form onSubmit={async (e) => {
+                    e.preventDefault();
+                    setDescSubmitting(true);
+                    try {
+                      const answersPayload = day.descriptiveQuestions.map((q, i) => ({
+                        question: q,
+                        answer: descriptiveAnswers[i] || ""
+                      }));
+                      await submitDescriptiveAnswers({ dayId, answers: answersPayload });
+                    } catch (err) {
+                      alert(err.message);
+                    } finally {
+                      setDescSubmitting(false);
+                    }
+                  }} className="space-y-4">
+                    {day.descriptiveQuestions.map((q, idx) => (
+                      <div key={idx}>
+                        <p className="font-mono text-sm text-black/80 dark:text-white/80 mb-2">{q}</p>
+                        <textarea
+                          required
+                          rows={3}
+                          value={descriptiveAnswers[idx] || ""}
+                          onChange={e => setDescriptiveAnswers({...descriptiveAnswers, [idx]: e.target.value})}
+                          className="w-full border border-black/[0.12] dark:border-white/[0.12] rounded-lg px-4 py-3 font-mono text-sm outline-none focus:border-blue-500 transition-colors bg-white dark:bg-[#0a0a0a] text-black dark:text-white resize-y"
+                        />
+                      </div>
+                    ))}
+                    <button type="submit" disabled={descSubmitting} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-mono text-[10px] uppercase tracking-wider rounded-lg py-3 transition-colors disabled:opacity-50">
+                      {descSubmitting ? "SUBMITTING..." : "SUBMIT ANSWERS"}
+                    </button>
+                  </form>
+                )}
               </div>
             )}
 

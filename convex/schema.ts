@@ -56,8 +56,20 @@ export default defineSchema({
     order: v.number(),
     taskDescription: v.optional(v.string()),
     taskRequirements: v.optional(v.array(v.string())),
+    descriptiveQuestions: v.optional(v.array(v.string())),
     deleted: v.boolean(),
   }).index("by_weekId", ["weekId"]).index("by_order", ["order"]),
+
+  descriptiveSubmissions: defineTable({
+    userId: v.id("users"),
+    dayId: v.id("days"),
+    answers: v.array(v.object({ question: v.string(), answer: v.string() })),
+    status: v.string(), // "Pending Review", "Reviewed"
+    pointsAwarded: v.optional(v.number()), // 0 to 3 points
+    reviewedBy: v.optional(v.id("users")),
+    reviewedAt: v.optional(v.number()),
+    submittedAt: v.number(),
+  }).index("by_userId_dayId", ["userId", "dayId"]).index("by_userId", ["userId"]).index("by_dayId", ["dayId"]),
 
   userProgress: defineTable({
     userId: v.id("users"),

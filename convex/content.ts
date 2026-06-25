@@ -134,6 +134,7 @@ export const updateDay = mutation({
     references: v.optional(v.array(v.string())),
     order: v.optional(v.number()),
     taskDescription: v.optional(v.string()),
+    descriptiveQuestions: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     await checkAdmin(ctx);
@@ -637,6 +638,20 @@ export const markAttendance = mutation({
       .withIndex("by_userId_dayId", (q) => q.eq("userId", args.userId).eq("dayId", args.dayId))
       .first();
 
+    const wasMarked = existing ? existing.attendanceMarked : false;
+
+    if (args.marked && !wasMarked) {
+      const user = await ctx.db.get(args.userId);
+      if (user) {
+        await ctx.db.patch(user._id, { totalPoints: (user.totalPoints || 0) + 5 });
+      }
+    } else if (!args.marked && wasMarked) {
+      const user = await ctx.db.get(args.userId);
+      if (user) {
+        await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - 5) });
+      }
+    }
+
     if (existing) {
       await ctx.db.patch(existing._id, { attendanceMarked: args.marked });
     } else {
@@ -680,6 +695,15 @@ export const markBulkAttendance = mutation({
         .query("userProgress")
         .withIndex("by_userId_dayId", (q) => q.eq("userId", uid).eq("dayId", args.dayId))
         .first();
+
+      const wasMarked = existing ? existing.attendanceMarked : false;
+
+      if (!wasMarked) {
+        const user = await ctx.db.get(uid);
+        if (user) {
+          await ctx.db.patch(user._id, { totalPoints: (user.totalPoints || 0) + 5 });
+        }
+      }
 
       if (existing) {
         await ctx.db.patch(existing._id, { attendanceMarked: true });
