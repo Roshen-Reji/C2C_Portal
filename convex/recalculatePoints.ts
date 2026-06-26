@@ -6,41 +6,64 @@ export const allPoints = mutation({
     const allUsers = await ctx.db.query("users").collect();
     let fixedCount = 0;
     
+    // Cache days to avoid repeated DB lookups
+    const allDays = await ctx.db.query("days").collect();
+    const dayMap = new Map(allDays.map(d => [d._id, d]));
+
     for (const user of allUsers) {
       if (user.role && user.role !== "student") continue;
 
-      // 1. Get all userProgress to sum up quiz scores
       const progressDocs = await ctx.db.query("userProgress")
         .withIndex("by_userId", q => q.eq("userId", user._id))
         .collect();
         
-      let quizPoints = 0;
-      for (const progress of progressDocs) {
-        if (progress.quizCompleted && progress.quizScore) {
-          quizPoints += progress.quizScore;
-        }
-      }
-      
-      // 2. Get all submissions to sum up awarded task scores
+      const progressByDay = new Map(progressDocs.map(p => [p.dayId, p]));
+
       const submissions = await ctx.db.query("submissions")
         .withIndex("by_userId", q => q.eq("userId", user._id))
         .collect();
-        
-      let taskPoints = 0;
-      for (const sub of submissions) {
-        if (sub.pointsAwarded) {
-          if (sub.awardedScore !== undefined) {
-            taskPoints += sub.awardedScore;
+      const submissionsByDay = new Map(submissions.map(s => [s.dayId, s]));
+
+      const descSubmissions = await ctx.db.query("descriptiveSubmissions")
+        .withIndex("by_userId", q => q.eq("userId", user._id))
+        .collect();
+      const descSubmissionsByDay = new Map(descSubmissions.map(s => [s.dayId, s]));
+
+      let actualTotal = 0;
+
+      // We only want to calculate points for days that exist
+      for (const day of allDays) {
+        if (day.deleted) continue;
+
+        const progress = progressByDay.get(day._id);
+        const submission = submissionsByDay.get(day._id);
+        const descSub = descSubmissionsByDay.get(day._id);
+
+        let quizPoints = 0;
+        if (progress && progress.quizCompleted && progress.quizScore !== undefined) {
+          quizPoints = progress.quizScore;
+        }
+
+        let taskPoints = 0;
+        if (submission && submission.pointsAwarded) {
+          if (submission.awardedScore !== undefined) {
+            taskPoints = submission.awardedScore;
           } else {
-            const day = await ctx.db.get(sub.dayId);
-            if (day) {
-              taskPoints += sub.isLate ? (day.taskPointsLate || 0) : (day.taskPointsOnTime || 0);
-            }
+            taskPoints = submission.isLate ? (day.taskPointsLate || 0) : (day.taskPointsOnTime || 0);
           }
         }
+
+        let attendancePoints = 0;
+        if (progress && progress.attendanceMarked) {
+          if (descSub && descSub.pointsAwarded !== undefined) {
+            attendancePoints = descSub.pointsAwarded;
+          } else {
+            attendancePoints = 5;
+          }
+        }
+
+        actualTotal += quizPoints + taskPoints + attendancePoints;
       }
-      
-      const actualTotal = quizPoints + taskPoints;
       
       if (user.totalPoints !== actualTotal) {
         await ctx.db.patch(user._id, { totalPoints: actualTotal });
