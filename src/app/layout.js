@@ -26,6 +26,7 @@ export default function RootLayout({ children }) {
     <ConvexAuthNextjsServerProvider>
       <html lang="en" suppressHydrationWarning>
         <body
+          suppressHydrationWarning
           className={`${inter.variable} ${outfit.variable} font-sans antialiased bg-white dark:bg-[#0a0a0a] text-black dark:text-white flex flex-col min-h-screen`}
         >
           <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
