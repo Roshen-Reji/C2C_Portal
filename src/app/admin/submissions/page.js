@@ -23,6 +23,7 @@ export default function SubmissionsPage() {
     }
   );
   const deleteSubmission = useMutation(api.submissions.deleteSubmission);
+  const deleteDescriptiveSubmission = useMutation(api.submissions.deleteDescriptiveSubmission);
   const reviewDescriptiveSubmission = useMutation(api.submissions.reviewDescriptiveSubmission);
   
   const [successId, setSuccessId] = useState(null);
@@ -42,21 +43,21 @@ export default function SubmissionsPage() {
     setCurrentPage(1);
   }, [searchQuery, statusFilter, volunteerFilter, weekFilter, dayFilter]);
 
-  const weeks = Array.from(new Set(submissions.map(s => JSON.stringify({ id: s.weekTitle, order: s.weekOrder }))))
+  const targetSubmissions = activeTab === "Tasks" ? submissions : descriptiveSubmissions;
+
+  const weeks = Array.from(new Set(targetSubmissions.map(s => JSON.stringify({ id: s.weekTitle || "Unknown Week", order: s.weekOrder ?? 999 }))))
     .map(w => JSON.parse(w))
     .sort((a, b) => a.order - b.order)
     .map(w => w.id);
 
   const daysInWeek = weekFilter === "All" 
-    ? submissions
-    : submissions.filter(s => s.weekTitle === weekFilter);
+    ? targetSubmissions
+    : targetSubmissions.filter(s => (s.weekTitle || "Unknown Week") === weekFilter);
   
-  const days = Array.from(new Set(daysInWeek.map(s => JSON.stringify({ id: s.dayTitle, order: s.dayOrder }))))
+  const days = Array.from(new Set(daysInWeek.map(s => JSON.stringify({ id: s.dayTitle || "Unknown Day", order: s.dayOrder ?? 999 }))))
     .map(d => JSON.parse(d))
     .sort((a, b) => a.order - b.order)
     .map(d => d.id);
-
-  const targetSubmissions = activeTab === "Tasks" ? submissions : descriptiveSubmissions;
 
   const filteredSubmissions = targetSubmissions.filter(sub => {
     const matchesSearch = sub.userName?.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -64,8 +65,8 @@ export default function SubmissionsPage() {
     const subStatus = sub.status || "Pending Review";
     const matchesStatus = statusFilter === "All" || subStatus === statusFilter;
     const matchesVolunteer = volunteerFilter === "All" || sub.assignedVolunteerId === volunteerFilter;
-    const matchesWeek = weekFilter === "All" || sub.weekTitle === weekFilter;
-    const matchesDay = dayFilter === "All" || sub.dayTitle === dayFilter;
+    const matchesWeek = weekFilter === "All" || (sub.weekTitle || "Unknown Week") === weekFilter;
+    const matchesDay = dayFilter === "All" || (sub.dayTitle || "Unknown Day") === dayFilter;
     return matchesSearch && matchesStatus && matchesVolunteer && matchesWeek && matchesDay;
   }).sort((a, b) => {
     const statusWeight = { "Pending Review": 0, "Needs Revision": 1, "Approved": 2 };
@@ -92,7 +93,11 @@ export default function SubmissionsPage() {
 
   const handleDelete = async (id) => {
     try {
-      await deleteSubmission({ submissionId: id });
+      if (activeTab === "Tasks") {
+        await deleteSubmission({ submissionId: id });
+      } else {
+        await deleteDescriptiveSubmission({ submissionId: id });
+      }
     } catch (e) {
       alert("Failed to delete submission.");
     }
@@ -241,8 +246,8 @@ export default function SubmissionsPage() {
                     </span>
                   </td>
                   <td className="px-5 py-4 whitespace-normal max-w-[250px] lg:max-w-[300px]">
-                    <span className="font-mono text-[10px] text-black/40 dark:text-white/40 uppercase tracking-widest block mb-0.5">{sub.weekTitle}</span>
-                    <span className="font-mono text-xs text-black/80 dark:text-white/80 block leading-relaxed break-words">{sub.dayTitle}</span>
+                    <span className="font-mono text-[10px] text-black/40 dark:text-white/40 uppercase tracking-widest block mb-0.5">{sub.weekTitle || "Unknown Week"}</span>
+                    <span className="font-mono text-xs text-black/80 dark:text-white/80 block leading-relaxed break-words">{sub.dayTitle || "Unknown Day"}</span>
                   </td>
                   <td className="px-5 py-4">
                     {activeTab === "Tasks" ? (
@@ -257,14 +262,17 @@ export default function SubmissionsPage() {
                         <span className="font-mono text-xs text-black/20 dark:text-white/20">NULL</span>
                       )
                     ) : (
-                      <div className="max-h-32 w-64 overflow-y-auto text-xs space-y-3 pr-2 custom-scrollbar">
-                        {sub.answers?.map((ans, idx) => (
-                          <div key={idx} className="bg-black/5 dark:bg-white/5 p-2 rounded">
-                            <p className="font-bold mb-1 break-words">Q: {ans.question}</p>
-                            <p className="text-black/70 dark:text-white/70 break-words">A: {ans.answer}</p>
-                          </div>
-                        ))}
-                      </div>
+                      <details className="w-64 text-xs">
+                        <summary className="cursor-pointer font-bold text-blue-600 dark:text-blue-400 hover:underline">View Answers ({sub.answers?.length || 0})</summary>
+                        <div className="mt-2 max-h-32 overflow-y-auto space-y-3 pr-2 custom-scrollbar">
+                          {sub.answers?.map((ans, idx) => (
+                            <div key={idx} className="bg-black/5 dark:bg-white/5 p-2 rounded">
+                              <p className="font-bold mb-1 break-words">Q: {ans.question}</p>
+                              <p className="text-black/70 dark:text-white/70 break-words">A: {ans.answer}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </details>
                     )}
                   </td>
                   <td className="px-5 py-4">
@@ -403,7 +411,7 @@ export default function SubmissionsPage() {
                         </motion.span>
                       )}
                       
-                      {currentUser?.role === "admin" && activeTab === "Tasks" && (
+                      {currentUser?.role === "admin" && (
                         <button
                           onClick={() => {
                             if (window.confirm("Are you sure you want to permanently delete this submission? This action cannot be undone and any awarded points will be deducted.")) {
@@ -456,8 +464,8 @@ export default function SubmissionsPage() {
               </div>
 
               <div className="mb-4 p-3 bg-black/5 dark:bg-white/5 rounded-lg border border-black/5 dark:border-white/5">
-                <span className="font-mono text-[9px] text-black/40 dark:text-white/40 uppercase tracking-widest block mb-1">{sub.weekTitle}</span>
-                <span className="font-mono text-xs text-black/80 dark:text-white/80 leading-tight block">{sub.dayTitle}</span>
+                <span className="font-mono text-[9px] text-black/40 dark:text-white/40 uppercase tracking-widest block mb-1">{sub.weekTitle || "Unknown Week"}</span>
+                <span className="font-mono text-xs text-black/80 dark:text-white/80 leading-tight block">{sub.dayTitle || "Unknown Day"}</span>
               </div>
 
               <div className="grid grid-cols-2 gap-4 mb-4">
@@ -475,14 +483,17 @@ export default function SubmissionsPage() {
                       <span className="font-mono text-[10px] text-black/20 dark:text-white/20">NULL</span>
                     )
                   ) : (
-                    <div className="max-h-32 overflow-y-auto text-xs space-y-3 pr-2 custom-scrollbar">
-                      {sub.answers?.map((ans, idx) => (
-                        <div key={idx} className="bg-black/5 dark:bg-white/5 p-2 rounded">
-                          <p className="font-bold mb-1 break-words">Q: {ans.question}</p>
-                          <p className="text-black/70 dark:text-white/70 break-words">A: {ans.answer}</p>
-                        </div>
-                      ))}
-                    </div>
+                    <details className="text-xs">
+                      <summary className="cursor-pointer font-bold text-blue-600 dark:text-blue-400 hover:underline">View Answers ({sub.answers?.length || 0})</summary>
+                      <div className="mt-2 max-h-32 overflow-y-auto space-y-3 pr-2 custom-scrollbar">
+                        {sub.answers?.map((ans, idx) => (
+                          <div key={idx} className="bg-black/5 dark:bg-white/5 p-2 rounded">
+                            <p className="font-bold mb-1 break-words">Q: {ans.question}</p>
+                            <p className="text-black/70 dark:text-white/70 break-words">A: {ans.answer}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
                   )}
                 </div>
                 <div>
@@ -618,7 +629,7 @@ export default function SubmissionsPage() {
                   </motion.span>
                 )}
                 
-                {currentUser?.role === "admin" && activeTab === "Tasks" && (
+                {currentUser?.role === "admin" && (
                   <button
                     onClick={() => {
                       if (window.confirm("Are you sure you want to permanently delete this submission? This action cannot be undone and any awarded points will be deducted.")) {

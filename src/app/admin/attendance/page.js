@@ -237,7 +237,7 @@ export default function AttendancePage() {
             <option value="">— Select a day —</option>
             {allDaysForUpload.map(d => (
               <option key={d._id} value={d._id}>
-                Day {d.order}: {d.title} {d.attendanceEnabled ? "" : "(no attendance feedback)"}
+                Day {d.order}: {d.title}
               </option>
             ))}
           </select>
