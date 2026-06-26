@@ -393,13 +393,21 @@ export const getDescriptiveSubmissions = query({
     const allDays = await ctx.db.query("days").collect();
     const dayMap = new Map(allDays.map(d => [d._id, d]));
 
+    const allWeeks = await ctx.db.query("weeks").collect();
+    const weekMap = new Map(allWeeks.map(w => [w._id, w]));
+
     return submissions.map(sub => {
       const student = userMap.get(sub.userId);
       const day = dayMap.get(sub.dayId);
+      const week = day ? weekMap.get(day.weekId) : null;
       return {
         ...sub,
         userName: student?.name || student?.email || "Unknown",
-        dayTitle: day?.title || "Unknown Day"
+        assignedVolunteerId: student?.assignedVolunteerId,
+        dayTitle: day?.title || "Unknown Day",
+        weekTitle: week?.title || "Unknown Week",
+        weekOrder: week?.order ?? 999,
+        dayOrder: day?.order ?? 999,
       };
     }).sort((a, b) => b.submittedAt - a.submittedAt);
   }
@@ -473,5 +481,30 @@ export const getDescriptiveSubmission = query({
     return await ctx.db.query("descriptiveSubmissions")
       .withIndex("by_userId_dayId", q => q.eq("userId", userId).eq("dayId", args.dayId))
       .first();
+  }
+});
+
+export const deleteDescriptiveSubmission = mutation({
+  args: { submissionId: v.id("descriptiveSubmissions") },
+  handler: async (ctx, args) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) throw new Error("UNAUTHORIZED");
+    
+    const actingUser = await ctx.db.get(userId);
+    if (actingUser?.role !== "admin") {
+      throw new Error("Only admins can delete submissions");
+    }
+    
+    const submission = await ctx.db.get(args.submissionId);
+    if (!submission) throw new Error("SUBMISSION_NOT_FOUND");
+    
+    if (submission.pointsAwarded) {
+      const user = await ctx.db.get(submission.userId);
+      if (user) {
+        await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - submission.pointsAwarded) });
+      }
+    }
+    
+    await ctx.db.delete(args.submissionId);
   }
 });
