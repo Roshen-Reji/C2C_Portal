@@ -142,6 +142,23 @@ export const getLeaderboard = query({
     // Fetch dependencies for dynamic point calculation
     const allDays = await ctx.db.query("days").collect();
     const activeDays = allDays.filter(d => !d.deleted);
+    const allWeeks = await ctx.db.query("weeks").collect();
+    const sortedWeeks = allWeeks.sort((a, b) => a.order - b.order);
+    
+    const now = Date.now();
+    const unlockedDays: typeof activeDays = [];
+    
+    for (const week of sortedWeeks) {
+      if (week.unlockAt && now < week.unlockAt) continue;
+      const weekDays = activeDays
+        .filter(d => d.weekId === week._id)
+        .sort((a, b) => (a.order || 0) - (b.order || 0));
+        
+      for (const day of weekDays) {
+        if (day.unlockAt && now < day.unlockAt) continue;
+        unlockedDays.push(day);
+      }
+    }
 
     const progressDocs = await ctx.db.query("userProgress").collect();
     const submissions = await ctx.db.query("submissions").collect();
@@ -172,7 +189,7 @@ export const getLeaderboard = query({
       let actualTotal = 0;
       let firstSubmissionTime = Infinity;
 
-      for (const day of activeDays) {
+      for (const day of unlockedDays) {
         const progress = userProgress.get(day._id);
         const submission = userSubs.get(day._id);
         const descSub = userDescSubs.get(day._id);
