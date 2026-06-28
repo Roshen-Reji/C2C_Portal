@@ -35,7 +35,7 @@ The root-level engineers who configure the architectural matrix and govern the e
   - Interactive **dynamic criteria filters** (overall score threshold slider, "Approved Tasks Only" toggle, "Completed All Quizzes" toggle) calculated client-side with zero DB overhead.
   - Search and sorting capabilities (by participant ID, name, or total points).
   - **CSV Export Engine** to download filtered operative lists for refund/rewards processing.
-  - On-demand **Gradebook Timeline Drawer** to lazy-load granular student details.
+  - On-demand **Gradebook Timeline Drawer** to lazy-load granular student details .
 - **Volunteer Assignment (`/admin/volunteers`)**: A dedicated interface to dynamically assign initiates to specific Mentors and track mentor review quotas (Pending vs Completed).
 - **Curriculum Architecture (`/admin/content`)**: 
   - Synthesize and compile Bootcamp "Operational Weeks".
