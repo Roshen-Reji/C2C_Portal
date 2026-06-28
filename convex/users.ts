@@ -139,22 +139,84 @@ export const getLeaderboard = query({
     const users = await ctx.db.query("users").collect();
     const students = users.filter((u) => u.role === "student" || !u.role);
     
-    // Find the earliest submission time for each student using an index for tiebreakers
-    const studentsWithStats = await Promise.all(students.map(async (student) => {
-      const firstSub = await ctx.db.query("submissions")
-        .withIndex("by_userId", (q) => q.eq("userId", student._id))
-        .order("asc")
-        .first();
-        
+    // Fetch dependencies for dynamic point calculation
+    const allDays = await ctx.db.query("days").collect();
+    const activeDays = allDays.filter(d => !d.deleted);
+
+    const progressDocs = await ctx.db.query("userProgress").collect();
+    const submissions = await ctx.db.query("submissions").collect();
+    const descSubmissions = await ctx.db.query("descriptiveSubmissions").collect();
+
+    // Group by user
+    const progressByUser = new Map();
+    for (const p of progressDocs) {
+      if (!progressByUser.has(p.userId)) progressByUser.set(p.userId, new Map());
+      progressByUser.get(p.userId).set(p.dayId, p);
+    }
+    const submissionsByUser = new Map();
+    for (const s of submissions) {
+      if (!submissionsByUser.has(s.userId)) submissionsByUser.set(s.userId, new Map());
+      submissionsByUser.get(s.userId).set(s.dayId, s);
+    }
+    const descSubByUser = new Map();
+    for (const s of descSubmissions) {
+      if (!descSubByUser.has(s.userId)) descSubByUser.set(s.userId, new Map());
+      descSubByUser.get(s.userId).set(s.dayId, s);
+    }
+
+    const studentsWithStats = students.map((student) => {
+      const userProgress = progressByUser.get(student._id) || new Map();
+      const userSubs = submissionsByUser.get(student._id) || new Map();
+      const userDescSubs = descSubByUser.get(student._id) || new Map();
+
+      let actualTotal = 0;
+      let firstSubmissionTime = Infinity;
+
+      for (const day of activeDays) {
+        const progress = userProgress.get(day._id);
+        const submission = userSubs.get(day._id);
+        const descSub = userDescSubs.get(day._id);
+
+        let quizPoints = 0;
+        if (progress && progress.quizCompleted && progress.quizScore !== undefined) {
+          quizPoints = progress.quizScore;
+        }
+
+        let taskPoints = 0;
+        if (submission) {
+          if (submission.submittedAt && submission.submittedAt < firstSubmissionTime) {
+            firstSubmissionTime = submission.submittedAt;
+          }
+          if (submission.pointsAwarded) {
+            if (submission.awardedScore !== undefined) {
+              taskPoints = submission.awardedScore;
+            } else {
+              taskPoints = submission.isLate ? (day.taskPointsLate || 0) : (day.taskPointsOnTime || 0);
+            }
+          }
+        }
+
+        let attendancePoints = 0;
+        if (progress && progress.attendanceMarked) {
+          if (descSub && descSub.pointsAwarded !== undefined) {
+            attendancePoints = descSub.pointsAwarded;
+          } else {
+            attendancePoints = 5;
+          }
+        }
+
+        actualTotal += quizPoints + taskPoints + attendancePoints;
+      }
+
       return {
         ...student,
-        totalPoints: student.totalPoints || 0,
-        firstSubmissionTime: firstSub?.submittedAt || Infinity
+        totalPoints: actualTotal,
+        firstSubmissionTime
       };
-    }));
+    });
 
     return studentsWithStats.sort((a, b) => {
-      const pointsDiff = (b.totalPoints || 0) - (a.totalPoints || 0);
+      const pointsDiff = b.totalPoints - a.totalPoints;
       if (pointsDiff !== 0) return pointsDiff;
       // Tiebreaker: earlier first submission wins
       return a.firstSubmissionTime - b.firstSubmissionTime;
@@ -636,7 +698,7 @@ export const getBootcampCompletionReport = query({
 
     const taskDays = activeDays.filter((d) => !!d.taskDescription);
     const quizDays = activeDays.filter((d) => daysWithQuiz.has(d._id));
-    const attendanceDaysList = activeDays.filter((d) => d.attendanceEnabled);
+    const attendanceDaysList = activeDays;
 
     // Calculate maximum possible points for active content
     let totalPossiblePoints = 0;
@@ -678,11 +740,17 @@ export const getBootcampCompletionReport = query({
         }
       }
 
-      // Attendance stats
+      // Attendance / Day Completion stats
       let completedAttendanceCount = 0;
       for (const day of attendanceDaysList) {
         const prog = studentProgs.find((p) => p.dayId === day._id);
-        if (prog && prog.attendanceMarked) {
+        const sub = studentSubs.find((s) => s.dayId === day._id);
+        
+        const isAttendanceMarked = prog?.attendanceMarked;
+        const hasCompletedTask = sub !== undefined;
+        const hasCompletedQuiz = prog?.quizCompleted;
+        
+        if (isAttendanceMarked || hasCompletedTask || hasCompletedQuiz) {
           completedAttendanceCount++;
         }
       }
