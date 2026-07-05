@@ -8,7 +8,26 @@ export const allPoints = mutation({
     
     // Cache days to avoid repeated DB lookups
     const allDays = await ctx.db.query("days").collect();
-    const dayMap = new Map(allDays.map(d => [d._id, d]));
+    const activeDays = allDays.filter(d => !d.deleted);
+    const dayMap = new Map(activeDays.map(d => [d._id, d]));
+
+    const allWeeks = await ctx.db.query("weeks").collect();
+    const sortedWeeks = allWeeks.sort((a, b) => a.order - b.order);
+    
+    const now = Date.now();
+    const unlockedDays: typeof activeDays = [];
+    
+    for (const week of sortedWeeks) {
+      if (week.unlockAt && now < week.unlockAt) continue;
+      const weekDays = activeDays
+        .filter(d => d.weekId === week._id)
+        .sort((a, b) => (a.order || 0) - (b.order || 0));
+        
+      for (const day of weekDays) {
+        if (day.unlockAt && now < day.unlockAt) continue;
+        unlockedDays.push(day);
+      }
+    }
 
     for (const user of allUsers) {
       if (user.role && user.role !== "student") continue;
@@ -31,9 +50,8 @@ export const allPoints = mutation({
 
       let actualTotal = 0;
 
-      // We only want to calculate points for days that exist
-      for (const day of allDays) {
-        if (day.deleted) continue;
+      // We only want to calculate points for days that exist and are unlocked
+      for (const day of unlockedDays) {
 
         const progress = progressByDay.get(day._id);
         const submission = submissionsByDay.get(day._id);

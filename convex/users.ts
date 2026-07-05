@@ -129,6 +129,14 @@ export const deleteUser = mutation({
       await ctx.db.delete(account._id);
     }
 
+    // Unassign students from this volunteer
+    const assignedStudents = await ctx.db.query("users")
+      .withIndex("by_assignedVolunteerId", (q) => q.eq("assignedVolunteerId", args.targetUserId))
+      .collect();
+    for (const student of assignedStudents) {
+      await ctx.db.patch(student._id, { assignedVolunteerId: undefined });
+    }
+
     await ctx.db.delete(args.targetUserId);
   },
 });

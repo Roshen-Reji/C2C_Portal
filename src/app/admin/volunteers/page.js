@@ -39,8 +39,14 @@ export default function VolunteersPage() {
 
   const students = allUsers.filter(u => u.role === "student" || !u.role);
   
+  const activeVolunteerIds = new Set(overview.map(v => v._id));
+
   const filteredStudents = students.filter(u => {
-    if (selectedVolunteer && u.assignedVolunteerId && u.assignedVolunteerId !== selectedVolunteer._id) {
+    const isAssignedToOtherActive = u.assignedVolunteerId && 
+                                   u.assignedVolunteerId !== selectedVolunteer?._id &&
+                                   activeVolunteerIds.has(u.assignedVolunteerId);
+
+    if (selectedVolunteer && isAssignedToOtherActive) {
       return false;
     }
     return !searchTerm.trim() || 
@@ -276,7 +282,9 @@ export default function VolunteersPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {paginatedStudents.map(student => {
                     const isSelected = editingStudentIds.has(student._id);
-                    const isAssignedToOther = student.assignedVolunteerId && student.assignedVolunteerId !== selectedVolunteer._id;
+                    const isAssignedToOther = student.assignedVolunteerId && 
+                                              student.assignedVolunteerId !== selectedVolunteer._id && 
+                                              activeVolunteerIds.has(student.assignedVolunteerId);
                     return (
                       <label 
                         key={student._id} 
