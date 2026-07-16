@@ -564,7 +564,14 @@ export default function DayViewerPage() {
                       submission.status === "Approved" ? "text-green-600" : "text-blue-600"
                     }`}>
                       {submission.status === "Approved" 
-                        ? `Your work was approved! You earned ${submission.awardedScore ?? (submission.isLate ? (day.taskPointsLate || 0) : (day.taskPointsOnTime || 0))} points.` 
+                        ? (() => {
+                            const points = Math.max(0, submission.awardedScore ?? (submission.isLate ? (day.taskPointsLate || 0) : (day.taskPointsOnTime || 0)));
+                            if (hasTask) {
+                              return `Your work was approved! You earned ${points} points.`;
+                            } else {
+                              return points > 0 ? `Node completed! You earned ${points} points.` : `Node completed successfully.`;
+                            }
+                          })()
                         : "Your work is pending admin review."}
                     </p>
                   </motion.div>
