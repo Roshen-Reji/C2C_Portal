@@ -214,7 +214,7 @@ export const getLeaderboard = query({
           }
           if (submission.pointsAwarded) {
             if (submission.awardedScore !== undefined) {
-              taskPoints = submission.awardedScore;
+              taskPoints = Math.max(0, submission.awardedScore);
             } else {
               taskPoints = submission.isLate ? (day.taskPointsLate || 0) : (day.taskPointsOnTime || 0);
             }
@@ -587,7 +587,7 @@ export const getUserPointsBreakdown = query({
       let taskCompletedAt = null;
       if (submission && submission.pointsAwarded) {
         if (submission.awardedScore !== undefined) {
-          taskPoints = submission.awardedScore;
+          taskPoints = Math.max(0, submission.awardedScore);
         } else {
           taskPoints = submission.isLate ? (day.taskPointsLate || 0) : (day.taskPointsOnTime || 0);
         }

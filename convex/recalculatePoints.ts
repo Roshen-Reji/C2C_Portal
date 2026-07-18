@@ -65,7 +65,7 @@ export const allPoints = mutation({
         let taskPoints = 0;
         if (submission && submission.pointsAwarded) {
           if (submission.awardedScore !== undefined) {
-            taskPoints = submission.awardedScore;
+            taskPoints = Math.max(0, submission.awardedScore);
           } else {
             taskPoints = submission.isLate ? (day.taskPointsLate || 0) : (day.taskPointsOnTime || 0);
           }
@@ -90,5 +90,32 @@ export const allPoints = mutation({
     }
     
     return fixedCount;
+  }
+});
+
+export const fixNegativeScores = mutation({
+  args: {},
+  handler: async (ctx) => {
+    // Fix submissions with negative awardedScore
+    const allSubmissions = await ctx.db.query("submissions").collect();
+    let fixedCount = 0;
+
+    for (const sub of allSubmissions) {
+      if (sub.awardedScore !== undefined && sub.awardedScore < 0) {
+        await ctx.db.patch(sub._id, { awardedScore: 0 });
+        fixedCount++;
+      }
+    }
+
+    // Fix descriptiveSubmissions with negative pointsAwarded
+    const allDescSubs = await ctx.db.query("descriptiveSubmissions").collect();
+    for (const sub of allDescSubs) {
+      if (sub.pointsAwarded !== undefined && sub.pointsAwarded < 0) {
+        await ctx.db.patch(sub._id, { pointsAwarded: 0 });
+        fixedCount++;
+      }
+    }
+
+    return { fixedSubmissions: fixedCount };
   }
 });

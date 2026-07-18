@@ -123,7 +123,7 @@ export const updateStatus = mutation({
 
     if (args.status === "Approved") {
       const maxPoints = submission.isLate ? (day.taskPointsLate || 0) : (day.taskPointsOnTime || 0);
-      const newScore = args.awardedScore !== undefined ? args.awardedScore : maxPoints;
+      const newScore = args.awardedScore !== undefined ? Math.max(0, args.awardedScore) : maxPoints;
       
       if (submission.pointsAwarded) {
         // Already approved, updating points
@@ -423,13 +423,14 @@ export const reviewDescriptiveSubmission = mutation({
     const submission = await ctx.db.get(args.submissionId);
     if (!submission) throw new Error("Not found");
     
+    const clampedPoints = Math.max(0, args.pointsAwarded);
     const oldPoints = submission.pointsAwarded || 0;
-    const diff = args.pointsAwarded - oldPoints;
+    const diff = clampedPoints - oldPoints;
 
     // update submission
     await ctx.db.patch(args.submissionId, {
       status: "Reviewed",
-      pointsAwarded: args.pointsAwarded,
+      pointsAwarded: clampedPoints,
       reviewedBy: reviewerId,
       reviewedAt: Date.now(),
     });
@@ -442,7 +443,7 @@ export const reviewDescriptiveSubmission = mutation({
     }
 
     // Mark attendance if >= 1 points
-    if (args.pointsAwarded >= 1) {
+    if (clampedPoints >= 1) {
       const progress = await ctx.db.query("userProgress")
         .withIndex("by_userId_dayId", q => q.eq("userId", submission.userId).eq("dayId", submission.dayId))
         .first();
@@ -461,7 +462,7 @@ export const reviewDescriptiveSubmission = mutation({
           videoWatchPercent: 0,
         });
       }
-    } else if (args.pointsAwarded === 0 && (submission.pointsAwarded || 0) >= 1) {
+    } else if (clampedPoints === 0 && (submission.pointsAwarded || 0) >= 1) {
       // Unmark attendance if they drop the score to 0
       const progress = await ctx.db.query("userProgress")
         .withIndex("by_userId_dayId", q => q.eq("userId", submission.userId).eq("dayId", submission.dayId))
