@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../../../convex/_generated/api";
 
@@ -13,8 +13,11 @@ import { api } from "../../../../../../convex/_generated/api";
  */
 export default function QuizPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const dayId = params.dayId;
+  const sectionIdxStr = searchParams.get("section");
+  const sectionIndex = sectionIdxStr ? parseInt(sectionIdxStr) : undefined;
   
   const user = useQuery(api.users.current);
   const quiz = useQuery(api.content.getQuiz, { dayId });
@@ -31,28 +34,58 @@ export default function QuizPage() {
   const [saving, setSaving] = useState(false);
   const [timeLeft, setTimeLeft] = useState(null);
 
+  const handleNext = useCallback(async (forcedAnswer = undefined) => {
+    if (saving) return;
+    setSaving(true);
+    
+    const answerToSubmit = forcedAnswer !== undefined ? forcedAnswer : selected;
+    
+    try {
+      const result = await submitQuizAnswer({ dayId, selectedIndex: answerToSubmit });
+      if (result) {
+        if (!result.finished) {
+          const skew = Date.now() - (result.state.serverNow || Date.now());
+          setQuizState({ ...result.state, clientSkew: skew });
+          setSelected(null);
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    setSaving(false);
+  }, [saving, selected, dayId, submitQuizAnswer]);
+
   useEffect(() => {
     if (isStaff || !quiz) return;
     let mounted = true;
-    startOrResumeQuiz({ dayId }).then(state => {
+    startOrResumeQuiz({ dayId, sectionIndex }).then(state => {
       if (!mounted) return;
       if (state) {
         const skew = Date.now() - (state.serverNow || Date.now());
         setQuizState({ ...state, clientSkew: skew });
       }
       setLoadingState(false);
+    }).catch(err => {
+      console.error(err);
+      if (err.message.includes("Section already completed")) {
+        router.push(`/admin/roadmap/${dayId}`);
+      }
     });
     return () => { mounted = false; };
-  }, [dayId, isStaff, startOrResumeQuiz, quiz]);
+  }, [dayId, sectionIndex, isStaff, startOrResumeQuiz, quiz, router]);
 
   // Sync timer with server start time
   useEffect(() => {
-    if (progress?.quizCompleted || !quiz || !quiz.timeLimit || !quizState || saving) return;
+    const isMultiSection = !!quiz?.sections && sectionIndex !== undefined;
+    const currentSection = isMultiSection ? quiz.sections[sectionIndex] : quiz;
+    const effectiveTimeLimit = currentSection?.timeLimit ?? quiz?.timeLimit;
+
+    if (progress?.quizCompleted || !quiz || !effectiveTimeLimit || !quizState || saving) return;
 
     const timer = setInterval(() => {
       const adjustedNow = Date.now() - (quizState.clientSkew || 0);
       const elapsedMs = adjustedNow - quizState.currentQuestionStartTime;
-      const limitMs = quiz.timeLimit * 1000;
+      const limitMs = effectiveTimeLimit * 1000;
       const remaining = Math.max(0, Math.ceil((limitMs - elapsedMs) / 1000));
       
       setTimeLeft(remaining);
@@ -64,7 +97,7 @@ export default function QuizPage() {
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [quizState, quiz, progress, saving, selected]);
+  }, [quizState, quiz, sectionIndex, progress, saving, selected, handleNext]);
 
   // ── Loading ──
   if (quiz === undefined || (loadingState && !isStaff)) return (
@@ -75,8 +108,14 @@ export default function QuizPage() {
     </div>
   );
 
+  // Determine sections (new format) vs flat questions (legacy format)
+  const hasQuizContent = quiz && (
+    (quiz.sections && quiz.sections.length > 0) ||
+    (quiz.questions && quiz.questions.length > 0)
+  );
+
   // ── No quiz ──
-  if (!quiz || !quiz.questions || quiz.questions.length === 0) {
+  if (!hasQuizContent) {
     return (
       <div className="max-w-2xl mx-auto py-20 text-center">
         <p className="font-mono text-[10px] tracking-widest text-black/25 dark:text-white/25 uppercase mb-8">
@@ -96,6 +135,10 @@ export default function QuizPage() {
   }
 
   if (isStaff) {
+    const isMultiSection = !!quiz?.sections && sectionIndex !== undefined;
+    const currentSection = isMultiSection ? quiz.sections[sectionIndex] : quiz;
+    const questionsToView = currentSection?.questions || [];
+
     return (
       <div className="max-w-3xl mx-auto py-12">
         <Link
@@ -111,11 +154,11 @@ export default function QuizPage() {
         <div className="border border-black/[0.06] dark:border-white/[0.06] rounded-xl p-10 bg-[#F8F9FA] dark:bg-[#111111]">
           <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-4">STAFF_VIEW // QUIZ_ANSWERS</p>
           <h2 className="font-display font-black text-2xl tracking-tighter uppercase text-black dark:text-white mb-8">
-            Quiz Answer Key
+            Quiz Answer Key {currentSection?.title ? `- ${currentSection.title}` : ""}
           </h2>
 
           <div className="space-y-6">
-            {quiz.questions.map((q, idx) => (
+            {questionsToView.map((q, idx) => (
               <div key={idx} className="border border-black/[0.06] dark:border-white/[0.06] rounded-xl p-6 bg-white dark:bg-[#0a0a0a]">
                 <p className="font-mono text-[10px] tracking-widest text-black/40 dark:text-white/40 uppercase mb-3">
                   Question {String(idx + 1).padStart(2, "0")}
@@ -156,7 +199,7 @@ export default function QuizPage() {
   // ── Finished screen ──
   if (progress?.quizCompleted) {
     const finalScore = progress.quizScore || 0;
-    const total = quiz.questions.length;
+    const total = progress.quizTotal || (quiz.sections ? quiz.sections.reduce((sum, s) => sum + s.questions.length, 0) : quiz.questions ? quiz.questions.length : 0);
     const pct = Math.round((finalScore / total) * 100);
     const selections = progress.quizAnswers || [];
 
@@ -284,7 +327,9 @@ export default function QuizPage() {
   // ── Quiz in progress ──
   if (!quizState) return null;
 
-  const questions = quiz.questions;
+  const isMultiSection = !!quiz?.sections && sectionIndex !== undefined;
+  const currentSection = isMultiSection ? quiz.sections[sectionIndex] : quiz;
+  const questions = currentSection?.questions || [];
   const total = questions.length;
   const currentIndex = quizState.currentIndex;
   const current = questions[currentIndex];
@@ -294,28 +339,10 @@ export default function QuizPage() {
   const isLast = currentIndex === total - 1;
   const progressPct = ((currentIndex) / total) * 100;
 
-  const handleNext = async (forcedAnswer = undefined) => {
-    if (saving) return;
-    setSaving(true);
-    
-    const answerToSubmit = forcedAnswer !== undefined ? forcedAnswer : selected;
-    
-    try {
-      const result = await submitQuizAnswer({ dayId, selectedIndex: answerToSubmit });
-      if (result) {
-        if (!result.finished) {
-          const skew = Date.now() - (result.state.serverNow || Date.now());
-          setQuizState({ ...result.state, clientSkew: skew });
-          setSelected(null);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    setSaving(false);
-  };
+  // handleNext moved up
 
-  const wrapperClass = quiz.isComprehensive 
+  const isComprehensiveSection = currentSection?.type === "comprehensive" || currentSection?.isComprehensive;
+  const wrapperClass = isComprehensiveSection
     ? "max-w-6xl mx-auto py-10 px-4 grid grid-cols-1 lg:grid-cols-2 gap-8 items-start"
     : "max-w-2xl mx-auto py-10 px-4";
 
@@ -323,7 +350,7 @@ export default function QuizPage() {
     <div className={wrapperClass}>
       
       {/* Passage Side (Only for comprehensive) */}
-      {quiz.isComprehensive && (
+      {isComprehensiveSection && (
         <div className="lg:sticky lg:top-8 flex flex-col max-h-[50vh] lg:max-h-[calc(100vh-4rem)]">
           <Link
             href={`/admin/roadmap/${dayId}`}
@@ -338,16 +365,16 @@ export default function QuizPage() {
           <div className="border border-black/[0.06] dark:border-white/[0.06] rounded-xl p-6 bg-[#F8F9FA] dark:bg-[#111111] overflow-y-auto flex-1">
             <p className="font-mono text-[9px] tracking-[0.3em] text-black/40 dark:text-white/40 uppercase mb-4 sticky top-0 bg-[#F8F9FA] dark:bg-[#111111] pb-2 font-bold border-b border-black/5 dark:border-white/5">READING_PASSAGE</p>
             <div className="font-mono text-sm text-black/80 dark:text-white/80 leading-relaxed whitespace-pre-wrap">
-              {quiz.passage}
+              {currentSection.passage}
             </div>
           </div>
         </div>
       )}
 
       {/* Question Side */}
-      <div className={quiz.isComprehensive ? "flex flex-col mt-4 lg:mt-0" : ""}>
+      <div className={isComprehensiveSection ? "flex flex-col mt-4 lg:mt-0" : ""}>
         
-        {!quiz.isComprehensive && (
+        {!isComprehensiveSection && (
           <Link
             href={`/admin/roadmap/${dayId}`}
             className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-black/30 dark:text-white/30 hover:text-black dark:hover:text-white transition-colors mb-8"

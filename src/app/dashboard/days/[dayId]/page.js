@@ -133,13 +133,20 @@ export default function DayViewerPage() {
     </div>
   );
 
+  // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const isLockedBefore = day.unlockAt && now < day.unlockAt;
   const isLockedAfter = day.lateDeadlineAt && now > day.lateDeadlineAt;
   const isLateGrace = day.deadlineAt && day.lateDeadlineAt && now > day.deadlineAt && now <= day.lateDeadlineAt;
   
   const videoId = getYouTubeId(day.videoUrl);
-  const hasQuiz = quiz && quiz.questions && quiz.questions.length > 0;
+  
+  const sectionsToRender = quiz?.sections?.length > 0 
+    ? quiz.sections 
+    : (quiz?.questions?.length > 0 
+      ? [{ title: quiz.isComprehensive ? "Comprehensive Quiz" : "Quiz", type: quiz.isComprehensive ? "comprehensive" : "normal", questions: quiz.questions }] 
+      : []);
+  const hasQuiz = sectionsToRender.length > 0;
   const hasTask = !!day.taskDescription;
 
   if (isLockedBefore) {
@@ -255,56 +262,75 @@ export default function DayViewerPage() {
               </div>
             )}
 
-            {/* 5. Quiz */}
+            {/* 5. Quizzes */}
             {hasQuiz && !isLockedBefore && (
-              progress?.quizCompleted ? (
-                <div className="flex items-center justify-between p-5 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-[#F8F9FA] dark:bg-[#111111] opacity-70">
-                  <div>
-                    <p className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-1">
-                      KNOWLEDGE_CHECK
-                    </p>
-                    <p className="font-mono text-sm font-bold uppercase tracking-wider text-black/50 dark:text-white/50">
-                      Quiz Completed
-                    </p>
+              <div className="space-y-4">
+                {sectionsToRender.map((section, idx) => {
+                  const isCompleted = progress?.completedSections?.includes(idx) || (progress?.quizCompleted && progress?.completedSections === undefined);
+                  if (isCompleted) {
+                    return (
+                      <div key={idx} className="flex items-center justify-between p-5 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-[#F8F9FA] dark:bg-[#111111] opacity-70">
+                        <div>
+                          <p className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-1">
+                            KNOWLEDGE_CHECK // {section.type.toUpperCase()}
+                          </p>
+                          <p className="font-mono text-sm font-bold uppercase tracking-wider text-black/50 dark:text-white/50">
+                            {section.title} - Completed
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <span className="font-mono text-[10px] uppercase tracking-wider text-black/40 dark:text-white/40 block mb-0.5">STATUS</span>
+                          <span className="font-display font-black text-xl text-black dark:text-white leading-none">DONE</span>
+                        </div>
+                      </div>
+                    );
+                  }
+                  
+                  if (isLockedAfter) {
+                    return (
+                      <div key={idx} className="flex items-center justify-between p-5 border border-red-200 dark:border-red-900/30 rounded-xl bg-red-50/50 dark:bg-red-900/10 opacity-70">
+                        <div>
+                          <p className="font-mono text-[9px] tracking-[0.3em] text-red-600/50 dark:text-red-400/50 uppercase mb-1">
+                            KNOWLEDGE_CHECK // {section.type.toUpperCase()}
+                          </p>
+                          <p className="font-mono text-sm font-bold uppercase tracking-wider text-red-600/50 dark:text-red-400/50">
+                            {section.title} - Locked
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <span className="font-mono text-[10px] uppercase tracking-wider text-red-600/40 dark:text-red-400/40 block mb-0.5">STATUS</span>
+                          <span className="font-display font-black text-xl text-red-600/50 dark:text-red-400/50 leading-none">MISSED</span>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <Link
+                      key={idx}
+                      href={`/dashboard/days/${dayId}/quiz?section=${idx}`}
+                      className="flex items-center justify-between p-5 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-white dark:bg-[#0a0a0a] hover:bg-black dark:hover:bg-white hover:text-white dark:hover:text-black hover:border-black dark:hover:border-white transition-all group"
+                    >
+                      <div>
+                        <p className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 group-hover:text-white/50 dark:group-hover:text-black/50 uppercase mb-1 transition-colors">
+                          KNOWLEDGE_CHECK // {section.type.toUpperCase()}
+                        </p>
+                        <p className="font-mono text-sm font-bold uppercase tracking-wider text-black dark:text-white group-hover:text-white dark:group-hover:text-black transition-colors">
+                          {section.title} →
+                        </p>
+                      </div>
+                      <svg className="w-4 h-4 text-black/30 dark:text-white/30 group-hover:text-white dark:group-hover:text-black group-hover:translate-x-1 transition-all" viewBox="0 0 16 16" fill="none">
+                        <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                    </Link>
+                  );
+                })}
+                {progress?.quizCompleted && (
+                  <div className="text-right mt-2 text-black/50 dark:text-white/50 font-mono text-[10px] uppercase tracking-wider">
+                    Total Score: {progress.quizScore}/{progress.quizTotal}
                   </div>
-                  <div className="text-right">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-black/40 dark:text-white/40 block mb-0.5">SCORE</span>
-                    <span className="font-display font-black text-xl text-black dark:text-white leading-none">{progress.quizScore || 0}/{progress.quizTotal || quiz.questions.length}</span>
-                  </div>
-                </div>
-              ) : isLockedAfter ? (
-                <div className="flex items-center justify-between p-5 border border-red-200 dark:border-red-900/30 rounded-xl bg-red-50/50 dark:bg-red-900/10 opacity-70">
-                  <div>
-                    <p className="font-mono text-[9px] tracking-[0.3em] text-red-600/50 dark:text-red-400/50 uppercase mb-1">
-                      KNOWLEDGE_CHECK
-                    </p>
-                    <p className="font-mono text-sm font-bold uppercase tracking-wider text-red-600/50 dark:text-red-400/50">
-                      Quiz Locked
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-mono text-[10px] uppercase tracking-wider text-red-600/40 dark:text-red-400/40 block mb-0.5">STATUS</span>
-                    <span className="font-display font-black text-xl text-red-600/50 dark:text-red-400/50 leading-none">MISSED</span>
-                  </div>
-                </div>
-              ) : (
-                <Link
-                  href={`/dashboard/days/${dayId}/quiz`}
-                  className="flex items-center justify-between p-5 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-white dark:bg-[#0a0a0a] hover:bg-black dark:hover:bg-white hover:text-white dark:hover:text-black hover:border-black dark:hover:border-white transition-all group"
-                >
-                  <div>
-                    <p className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 group-hover:text-white/50 dark:group-hover:text-black/50 uppercase mb-1 transition-colors">
-                      KNOWLEDGE_CHECK
-                    </p>
-                    <p className="font-mono text-sm font-bold uppercase tracking-wider text-black dark:text-white group-hover:text-white dark:group-hover:text-black transition-colors">
-                      Take the Quiz →
-                    </p>
-                  </div>
-                  <svg className="w-4 h-4 text-black/30 dark:text-white/30 group-hover:text-white dark:group-hover:text-black group-hover:translate-x-1 transition-all" viewBox="0 0 16 16" fill="none">
-                    <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                </Link>
-              )
+                )}
+              </div>
             )}
 
             {/* 6. Task Brief */}
