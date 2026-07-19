@@ -41,13 +41,11 @@ export default function DayEditor({ dayId, onClose }) {
     unlockAtStr: "", deadlineAtStr: "", lateDeadlineAtStr: "",
     quizPointsOnTime: 0, taskPointsOnTime: 0, taskPointsLate: 0, order: 0
   });
-  const [questions, setQuestions] = useState([]);
+  const [sections, setSections] = useState([]);
   const [references, setReferences] = useState([]);
   const [descriptiveQuestions, setDescriptiveQuestions] = useState([]);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [isComprehensive, setIsComprehensive] = useState(false);
-  const [passage, setPassage] = useState("");
   
   const [timeLimit, setTimeLimit] = useState(15);
   const [feedbackEnabled, setFeedbackEnabled] = useState(false);
@@ -85,16 +83,26 @@ export default function DayEditor({ dayId, onClose }) {
 
   useEffect(() => {
     if (quiz) {
-      setQuestions(quiz.questions || []);
+      if (quiz.sections && quiz.sections.length > 0) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setSections(quiz.sections);
+      } else if (quiz.questions && quiz.questions.length > 0) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setSections([{
+          id: crypto.randomUUID(),
+          title: quiz.isComprehensive ? "Comprehensive Quiz" : "Quiz",
+          type: quiz.isComprehensive ? "comprehensive" : "normal",
+          passage: quiz.passage || "",
+          questions: quiz.questions.map(q => ({...q, id: crypto.randomUUID()}))
+        }]);
+      } else {
+        setSections([]);
+      }
       setTimeLimit(quiz.timeLimit !== undefined ? quiz.timeLimit : 15);
-      setIsComprehensive(quiz.isComprehensive || false);
-      setPassage(quiz.passage || "");
-    }
-    else if (quiz === null) {
-      setQuestions([]);
+    } else if (quiz === null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSections([]);
       setTimeLimit(15);
-      setIsComprehensive(false);
-      setPassage("");
     }
   }, [quiz]);
 
@@ -126,10 +134,8 @@ export default function DayEditor({ dayId, onClose }) {
       await updateDay({ dayId, ...payload });
       await upsertQuiz({ 
         dayId, 
-        questions, 
+        sections,
         timeLimit: timeLimit ? parseInt(timeLimit) : undefined,
-        isComprehensive,
-        passage,
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -282,20 +288,11 @@ export default function DayEditor({ dayId, onClose }) {
         </div>
       </div>
 
-      {/* Quiz questions */}
+      {/* Quiz Sections */}
       <div className="mb-8">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-          <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">QUIZ_QUESTIONS</p>
+          <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">QUIZ_SECTIONS</p>
           <div className="flex gap-2 items-center">
-            <label className="flex items-center gap-2 cursor-pointer mr-4">
-              <input 
-                type="checkbox" 
-                checked={isComprehensive} 
-                onChange={(e) => setIsComprehensive(e.target.checked)} 
-                className="w-4 h-4 rounded border-black/20 dark:border-white/20 accent-black dark:accent-white" 
-              />
-              <span className="font-mono text-xs uppercase tracking-widest text-black/60 dark:text-white/60">Comprehensive Passage</span>
-            </label>
             <button onClick={async () => {
               if (confirm("WARNING: This will wipe all existing quiz scores for this day and deduct points from the leaderboard. Students will be able to retake the quiz. Are you absolutely sure?")) {
                 await resetAllQuizAttempts({ dayId });
@@ -304,81 +301,187 @@ export default function DayEditor({ dayId, onClose }) {
             }} className="font-mono text-[9px] uppercase tracking-wider px-3 py-1.5 rounded border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 transition-all flex items-center gap-1.5">
               RESET_ALL_ATTEMPTS
             </button>
-            <button onClick={addQuestion} className="font-mono text-[9px] uppercase tracking-wider px-3 py-1.5 rounded border border-black/[0.1] dark:border-white/[0.1] hover:bg-black dark:hover:bg-white hover:text-white dark:hover:text-black hover:border-black dark:hover:border-white transition-all flex items-center gap-1.5">
-              <svg className="w-3 h-3" viewBox="0 0 16 16" fill="none">
-                <path d="M8 2v12M2 8h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-              </svg>
-              ADD_QUESTION
+            <button onClick={() => {
+              setSections([...sections, {
+                id: crypto.randomUUID(),
+                title: "New Quiz",
+                type: "normal",
+                questions: []
+              }]);
+            }} className="font-mono text-[9px] uppercase tracking-wider px-3 py-1.5 rounded border border-black/[0.1] dark:border-white/[0.1] hover:bg-black dark:hover:bg-white hover:text-white dark:hover:text-black hover:border-black dark:hover:border-white transition-all flex items-center gap-1.5">
+              + NORMAL_QUIZ
+            </button>
+            <button onClick={() => {
+              setSections([...sections, {
+                id: crypto.randomUUID(),
+                title: "New Comprehensive Quiz",
+                type: "comprehensive",
+                passage: "",
+                questions: []
+              }]);
+            }} className="font-mono text-[9px] uppercase tracking-wider px-3 py-1.5 rounded border border-black/[0.1] dark:border-white/[0.1] hover:bg-black dark:hover:bg-white hover:text-white dark:hover:text-black hover:border-black dark:hover:border-white transition-all flex items-center gap-1.5">
+              + COMPREHENSIVE_QUIZ
             </button>
           </div>
         </div>
 
-        {isComprehensive && (
-          <div className="mb-6">
-            <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">PASSAGE / ESSAY (MARKDOWN)</label>
-            <textarea
-              value={passage}
-              onChange={e => setPassage(e.target.value)}
-              placeholder="Paste the passage here..."
-              rows={6}
-              className={fieldClass}
-            />
-          </div>
-        )}
-
-        {questions.length === 0 ? (
+        {sections.length === 0 ? (
           <div className="py-6 text-center border border-dashed border-black/10 dark:border-white/10 rounded-lg">
-            <p className="font-mono text-[10px] text-black/25 dark:text-white/25 uppercase tracking-widest">NO_QUESTIONS // ADD ABOVE</p>
+            <p className="font-mono text-[10px] text-black/25 dark:text-white/25 uppercase tracking-widest">NO_SECTIONS // ADD ABOVE</p>
           </div>
         ) : (
-          <div className="space-y-4">
-            {questions.map((q, qIdx) => (
-              <div key={qIdx} className="p-4 border border-black/[0.08] dark:border-white/[0.08] rounded-lg bg-[#F8F9FA] dark:bg-[#111111]">
-                <div className="flex gap-3 items-start mb-3">
-                  <span className="font-mono text-[9px] text-black/30 dark:text-white/30 mt-1 shrink-0">Q{qIdx + 1}</span>
-                  <textarea
-                    rows={3}
-                    value={q.question}
-                    onChange={e => { const n = [...questions]; n[qIdx] = {...n[qIdx], question: e.target.value}; setQuestions(n); }}
-                    className="flex-1 border border-black/[0.12] dark:border-white/[0.12] rounded-md bg-transparent outline-none font-mono text-sm text-black dark:text-white focus:border-black dark:focus:border-white p-2 transition-colors resize-y"
-                  />
+          <div className="space-y-8">
+            {sections.map((section, sIdx) => (
+              <div key={section.id || sIdx} className="p-4 border border-black/[0.1] dark:border-white/[0.1] rounded-xl bg-white dark:bg-[#0a0a0a]">
+                <div className="flex items-center justify-between mb-4 pb-4 border-b border-black/[0.05] dark:border-white/[0.05]">
+                  <div className="flex-1 mr-4">
+                    <div className="mb-3">
+                      <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">SECTION TITLE</label>
+                      <input 
+                        type="text" 
+                        value={section.title} 
+                        onChange={e => {
+                          const n = [...sections];
+                          n[sIdx].title = e.target.value;
+                          setSections(n);
+                        }}
+                        className="w-full bg-transparent font-mono text-sm border-none outline-none focus:ring-0 p-0 text-black dark:text-white"
+                        placeholder="Enter quiz title..."
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">TIME LIMIT PER Q (SECONDS)</label>
+                      <input 
+                        type="number" 
+                        value={section.timeLimit === undefined ? "" : section.timeLimit} 
+                        onChange={e => {
+                          const n = [...sections];
+                          n[sIdx].timeLimit = e.target.value ? parseInt(e.target.value) : undefined;
+                          setSections(n);
+                        }}
+                        className="w-full bg-transparent font-mono text-sm border-none outline-none focus:ring-0 p-0 text-black dark:text-white"
+                        placeholder="e.g. 15 (Blank = Fallback to global)"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[9px] uppercase tracking-wider px-2 py-1 bg-black/5 dark:bg-white/5 rounded text-black/50 dark:text-white/50">{section.type}</span>
+                    <button onClick={() => {
+                      if (confirm("Delete this section?")) {
+                        setSections(sections.filter((_, i) => i !== sIdx));
+                      }
+                    }} className="p-1 text-black/30 dark:text-white/30 hover:text-red-500 transition-colors">
+                      <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
+                        <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                {section.type === "comprehensive" && (
+                  <div className="mb-6">
+                    <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">PASSAGE / ESSAY (MARKDOWN)</label>
+                    <textarea
+                      value={section.passage || ""}
+                      onChange={e => {
+                        const n = [...sections];
+                        n[sIdx].passage = e.target.value;
+                        setSections(n);
+                      }}
+                      placeholder="Paste the passage here..."
+                      rows={4}
+                      className={fieldClass}
+                    />
+                  </div>
+                )}
+
+                <div className="mb-4 flex items-center justify-between">
+                  <p className="font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase">QUESTIONS</p>
                   <button onClick={() => {
-                    if (window.confirm("Are you sure you want to delete this question?")) {
-                      setQuestions(questions.filter((_, i) => i !== qIdx));
-                    }
-                  }} className="p-1 text-black/30 dark:text-white/30 hover:text-red-500 transition-colors shrink-0">
-                    <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
-                      <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                    </svg>
+                    const n = [...sections];
+                    n[sIdx].questions.push({
+                      id: crypto.randomUUID(),
+                      question: "New Question",
+                      options: ["Option A", "Option B"],
+                      answerIndex: 0
+                    });
+                    setSections(n);
+                  }} className="font-mono text-[9px] uppercase tracking-wider text-black/50 dark:text-white/50 hover:text-black dark:hover:text-white transition-colors">
+                    + ADD_QUESTION
                   </button>
                 </div>
-                <div className="space-y-2 pl-6">
-                  {q.options.map((opt, oIdx) => (
-                    <div key={oIdx} className="flex items-center gap-3">
-                      <input type="radio" name={`correct-${qIdx}`} checked={q.answerIndex === oIdx}
-                        onChange={() => { const n = [...questions]; n[qIdx] = {...n[qIdx], answerIndex: oIdx}; setQuestions(n); }}
-                        className="accent-black"
-                      />
-                      <input
-                        type="text"
-                        value={opt}
-                        onChange={e => { const n = [...questions]; n[qIdx].options[oIdx] = e.target.value; setQuestions(n); }}
-                        className="flex-1 border-b border-black/[0.08] dark:border-white/[0.08] bg-transparent outline-none font-mono text-xs text-black dark:text-white focus:border-black dark:focus:border-white pb-0.5 transition-colors"
-                      />
-                      <button onClick={() => {
-                        const n = [...questions];
-                        n[qIdx].options = n[qIdx].options.filter((_, i) => i !== oIdx);
-                        if (n[qIdx].answerIndex >= oIdx) n[qIdx].answerIndex = Math.max(0, n[qIdx].answerIndex - 1);
-                        setQuestions(n);
-                      }} className="text-black/20 dark:text-white/20 hover:text-red-400 transition-colors font-mono text-xs px-1">×</button>
+
+                <div className="space-y-4">
+                  {section.questions.map((q, qIdx) => (
+                    <div key={q.id || qIdx} className="p-4 border border-black/[0.08] dark:border-white/[0.08] rounded-lg bg-[#F8F9FA] dark:bg-[#111111]">
+                      <div className="flex gap-3 items-start mb-3">
+                        <span className="font-mono text-[9px] text-black/30 dark:text-white/30 mt-1 shrink-0">Q{qIdx + 1}</span>
+                        <textarea
+                          rows={3}
+                          value={q.question}
+                          onChange={e => {
+                            const n = [...sections];
+                            n[sIdx].questions[qIdx].question = e.target.value;
+                            setSections(n);
+                          }}
+                          className="flex-1 border border-black/[0.12] dark:border-white/[0.12] rounded-md bg-transparent outline-none font-mono text-sm text-black dark:text-white focus:border-black dark:focus:border-white p-2 transition-colors resize-y"
+                        />
+                        <button onClick={() => {
+                          if (window.confirm("Delete question?")) {
+                            const n = [...sections];
+                            n[sIdx].questions = n[sIdx].questions.filter((_, i) => i !== qIdx);
+                            setSections(n);
+                          }
+                        }} className="p-1 text-black/30 dark:text-white/30 hover:text-red-500 transition-colors shrink-0">
+                          <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+                            <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                          </svg>
+                        </button>
+                      </div>
+                      <div className="space-y-2 pl-6">
+                        {q.options.map((opt, oIdx) => (
+                          <div key={oIdx} className="flex items-center gap-3">
+                            <input type="radio" name={`correct-${sIdx}-${qIdx}`} checked={q.answerIndex === oIdx}
+                              onChange={() => {
+                                const n = [...sections];
+                                n[sIdx].questions[qIdx].answerIndex = oIdx;
+                                setSections(n);
+                              }}
+                              className="accent-black"
+                            />
+                            <input
+                              type="text"
+                              value={opt}
+                              onChange={e => {
+                                const n = [...sections];
+                                n[sIdx].questions[qIdx].options[oIdx] = e.target.value;
+                                setSections(n);
+                              }}
+                              className="flex-1 border-b border-black/[0.08] dark:border-white/[0.08] bg-transparent outline-none font-mono text-xs text-black dark:text-white focus:border-black dark:focus:border-white pb-0.5 transition-colors"
+                            />
+                            <button onClick={() => {
+                              const n = [...sections];
+                              n[sIdx].questions[qIdx].options = n[sIdx].questions[qIdx].options.filter((_, i) => i !== oIdx);
+                              if (n[sIdx].questions[qIdx].answerIndex >= oIdx) {
+                                n[sIdx].questions[qIdx].answerIndex = Math.max(0, n[sIdx].questions[qIdx].answerIndex - 1);
+                              }
+                              setSections(n);
+                            }} className="text-black/20 dark:text-white/20 hover:text-red-400 transition-colors font-mono text-xs px-1">×</button>
+                          </div>
+                        ))}
+                        <button
+                          onClick={() => {
+                            const n = [...sections];
+                            n[sIdx].questions[qIdx].options.push(`Option ${n[sIdx].questions[qIdx].options.length + 1}`);
+                            setSections(n);
+                          }}
+                          className="font-mono text-[9px] text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white uppercase tracking-wider transition-colors mt-1 inline-block"
+                        >
+                          + ADD_OPTION
+                        </button>
+                      </div>
                     </div>
                   ))}
-                  <button
-                    onClick={() => { const n = [...questions]; n[qIdx].options.push(`Option ${n[qIdx].options.length + 1}`); setQuestions(n); }}
-                    className="font-mono text-[9px] text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white uppercase tracking-wider transition-colors mt-1 inline-block"
-                  >
-                    + ADD_OPTION
-                  </button>
                 </div>
               </div>
             ))}

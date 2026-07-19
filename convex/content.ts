@@ -157,13 +157,30 @@ export const upsertQuiz = mutation({
     timeLimit: v.optional(v.number()),
     isComprehensive: v.optional(v.boolean()),
     passage: v.optional(v.string()),
-    questions: v.array(
+    questions: v.optional(v.array(
       v.object({
         question: v.string(),
         options: v.array(v.string()),
         answerIndex: v.number(),
       })
-    ),
+    )),
+    sections: v.optional(v.array(
+      v.object({
+        id: v.string(),
+        title: v.string(),
+        type: v.union(v.literal("normal"), v.literal("comprehensive")),
+        timeLimit: v.optional(v.number()),
+        passage: v.optional(v.string()),
+        questions: v.array(
+          v.object({
+            id: v.string(),
+            question: v.string(),
+            options: v.array(v.string()),
+            answerIndex: v.number(),
+          })
+        ),
+      })
+    )),
   },
   handler: async (ctx, args) => {
     await checkAdmin(ctx);
@@ -177,6 +194,7 @@ export const upsertQuiz = mutation({
       timeLimit: args.timeLimit,
       isComprehensive: args.isComprehensive,
       passage: args.passage,
+      sections: args.sections,
     };
 
     if (existing) {
@@ -267,7 +285,7 @@ export const getMyProgress = query({
 
     const totalTasks = unlockedDays.filter(d => !!d.taskDescription).length;
     const allQuizzes = await ctx.db.query("quizzes").collect();
-    const totalQuizzes = allQuizzes.filter(q => unlockedDays.some(d => d._id === q.dayId) && q.questions && q.questions.length > 0).length;
+    const totalQuizzes = allQuizzes.filter(q => unlockedDays.some(d => d._id === q.dayId) && ((q.questions && q.questions.length > 0) || (q.sections && q.sections.length > 0))).length;
 
     return { 
       totalDays, 
@@ -358,7 +376,7 @@ export const saveQuizResult = mutation({
 });
 
 export const startOrResumeQuiz = mutation({
-  args: { dayId: v.id("days") },
+  args: { dayId: v.id("days"), sectionIndex: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const userId = await auth.getUserId(ctx);
     if (!userId) throw new Error("UNAUTHORIZED");
@@ -380,6 +398,12 @@ export const startOrResumeQuiz = mutation({
       .withIndex("by_userId_dayId", (q) => q.eq("userId", userId).eq("dayId", args.dayId))
       .first();
 
+    if (existing && existing.completedSections && args.sectionIndex !== undefined) {
+      if (existing.completedSections.includes(args.sectionIndex)) {
+        throw new Error("Section already completed");
+      }
+    }
+
     if (!existing) {
       const newId = await ctx.db.insert("userProgress", {
         userId,
@@ -390,16 +414,31 @@ export const startOrResumeQuiz = mutation({
         overallCompleted: false,
         videoWatchPercent: 0,
         quizState: {
+          activeSectionIndex: args.sectionIndex,
+          currentIndex: 0,
+          score: 0,
+          selections: [],
+          currentQuestionStartTime: Date.now(),
+        },
+        completedSections: [],
+      });
+      existing = await ctx.db.get(newId);
+    } else if (!existing.quizState) {
+      await ctx.db.patch(existing._id, {
+        quizState: {
+          activeSectionIndex: args.sectionIndex,
           currentIndex: 0,
           score: 0,
           selections: [],
           currentQuestionStartTime: Date.now(),
         }
       });
-      existing = await ctx.db.get(newId);
-    } else if (!existing.quizCompleted && !existing.quizState) {
+      existing = await ctx.db.get(existing._id);
+    } else if (existing.quizState.activeSectionIndex !== args.sectionIndex) {
+      // Re-initialize state if they are starting a different section
       await ctx.db.patch(existing._id, {
         quizState: {
+          activeSectionIndex: args.sectionIndex,
           currentIndex: 0,
           score: 0,
           selections: [],
@@ -438,7 +477,7 @@ export const submitQuizAnswer = mutation({
       .withIndex("by_dayId", (q) => q.eq("dayId", args.dayId))
       .first();
 
-    if (!quiz || !quiz.questions) return null;
+    if (!quiz) return null;
 
     const day = await ctx.db.get(args.dayId);
     const user = await ctx.db.get(userId);
@@ -450,12 +489,21 @@ export const submitQuizAnswer = mutation({
     }
 
     const state = existing.quizState;
-    const currentQ = quiz.questions[state.currentIndex];
+    const isMultiSection = !!quiz.sections && state.activeSectionIndex !== undefined;
+    const questionsList = isMultiSection 
+      ? quiz.sections![state.activeSectionIndex!].questions 
+      : quiz.questions;
+      
+    if (!questionsList) return null;
+
+    const currentQ = questionsList[state.currentIndex];
     if (!currentQ) return null;
 
     const timeElapsed = Date.now() - state.currentQuestionStartTime;
     // Buffer of 5s to account for network latency
-    const timeLimitMs = quiz.timeLimit ? quiz.timeLimit * 1000 : Infinity;
+    const sectionTimeLimit = isMultiSection ? quiz.sections![state.activeSectionIndex!].timeLimit : undefined;
+    const effectiveTimeLimit = sectionTimeLimit ?? quiz.timeLimit;
+    const timeLimitMs = effectiveTimeLimit ? effectiveTimeLimit * 1000 : Infinity;
     
     let isCorrect = false;
     // If timeLimit is strict, timeout submissions automatically fail
@@ -475,35 +523,50 @@ export const submitQuizAnswer = mutation({
     };
 
     const newSelections = [...state.selections, newSelection];
-    const isLast = state.currentIndex === quiz.questions.length - 1;
+    const isLast = state.currentIndex === questionsList.length - 1;
 
     if (isLast) {
-      // Award points logic
-      if (user) {
-        await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + newScore });
+      let isFullyCompleted = true;
+      let newlyCompletedSections: number[] = existing.completedSections || [];
+      
+      if (isMultiSection) {
+        if (!newlyCompletedSections.includes(state.activeSectionIndex!)) {
+           newlyCompletedSections.push(state.activeSectionIndex!);
+        }
+        isFullyCompleted = newlyCompletedSections.length === quiz.sections!.length;
       }
-
-      // Auto-mark attendance if the day has attendance enabled
+      
+      const newQuizScore = (existing.quizScore || 0) + newScore;
+      
+      // Auto-mark attendance if the day has attendance enabled and ANY one quiz is done
       const shouldMarkAttendance = day?.attendanceEnabled === true;
 
+      // Award points logic ONLY when fully completed
+      if (isFullyCompleted && user) {
+        await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + newQuizScore });
+      }
+
       await ctx.db.patch(existing._id, {
-        quizCompleted: true,
-        quizScore: newScore,
-        quizTotal: quiz.questions.length,
+        quizCompleted: isFullyCompleted,
+        quizScore: newQuizScore,
+        quizTotal: (existing.quizTotal || 0) + questionsList.length,
         quizState: undefined, // Clear state
+        completedSections: newlyCompletedSections,
         ...(shouldMarkAttendance ? { attendanceMarked: true } : {})
       });
       
       let attempt = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", existing._id)).first();
+      const updatedAnswers = attempt?.quizAnswers ? [...attempt.quizAnswers, ...newSelections] : newSelections;
       if (attempt) {
-        await ctx.db.patch(attempt._id, { quizAnswers: newSelections });
+        await ctx.db.patch(attempt._id, { quizAnswers: updatedAnswers });
       } else {
-        await ctx.db.insert("quizAttempts", { progressId: existing._id, userId, dayId: args.dayId, quizAnswers: newSelections });
+        await ctx.db.insert("quizAttempts", { progressId: existing._id, userId, dayId: args.dayId, quizAnswers: updatedAnswers });
       }
       
-      return { finished: true, score: newScore, selections: newSelections };
+      return { finished: true, score: newScore, selections: newSelections, isFullyCompleted };
     } else {
       const newState = {
+        activeSectionIndex: state.activeSectionIndex,
         currentIndex: state.currentIndex + 1,
         score: newScore,
         selections: newSelections,

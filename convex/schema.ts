@@ -81,11 +81,13 @@ export default defineSchema({
     quizScore: v.optional(v.number()),
     quizTotal: v.optional(v.number()),
     quizState: v.optional(v.object({
+      activeSectionIndex: v.optional(v.number()),
       currentIndex: v.number(),
       score: v.number(),
       selections: v.array(v.any()),
       currentQuestionStartTime: v.number(),
     })),
+    completedSections: v.optional(v.array(v.number())),
     quizAnswers: v.optional(
       v.array(
         v.object({
@@ -122,13 +124,30 @@ export default defineSchema({
     timeLimit: v.optional(v.number()), // seconds per question
     isComprehensive: v.optional(v.boolean()),
     passage: v.optional(v.string()),
-    questions: v.array(
+    questions: v.optional(v.array(
       v.object({
         question: v.string(),
         options: v.array(v.string()),
         answerIndex: v.number(),
       })
-    ),
+    )),
+    sections: v.optional(v.array(
+      v.object({
+        id: v.string(),
+        title: v.string(),
+        type: v.union(v.literal("normal"), v.literal("comprehensive")),
+        timeLimit: v.optional(v.number()),
+        passage: v.optional(v.string()),
+        questions: v.array(
+          v.object({
+            id: v.string(),
+            question: v.string(),
+            options: v.array(v.string()),
+            answerIndex: v.number(),
+          })
+        ),
+      })
+    )),
     feedbackEnabled: v.optional(v.boolean()),
     feedbackQuestion: v.optional(v.string()),
   }).index("by_dayId", ["dayId"]),
@@ -138,11 +157,13 @@ export default defineSchema({
     userId: v.id("users"),
     dayId: v.id("days"),
     quizState: v.optional(v.object({
+      activeSectionIndex: v.optional(v.number()),
       currentIndex: v.number(),
       score: v.number(),
       selections: v.array(v.any()),
       currentQuestionStartTime: v.number(),
     })),
+    completedSections: v.optional(v.array(v.number())),
     quizAnswers: v.optional(
       v.array(
         v.object({
