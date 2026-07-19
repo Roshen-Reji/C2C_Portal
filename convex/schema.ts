@@ -120,6 +120,8 @@ export default defineSchema({
   quizzes: defineTable({
     dayId: v.id("days"),
     timeLimit: v.optional(v.number()), // seconds per question
+    isComprehensive: v.optional(v.boolean()),
+    passage: v.optional(v.string()),
     questions: v.array(
       v.object({
         question: v.string(),
