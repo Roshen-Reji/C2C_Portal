@@ -46,6 +46,8 @@ export default function DayEditor({ dayId, onClose }) {
   const [descriptiveQuestions, setDescriptiveQuestions] = useState([]);
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [isComprehensive, setIsComprehensive] = useState(false);
+  const [passage, setPassage] = useState("");
   
   const [timeLimit, setTimeLimit] = useState(15);
   const [feedbackEnabled, setFeedbackEnabled] = useState(false);
@@ -85,10 +87,14 @@ export default function DayEditor({ dayId, onClose }) {
     if (quiz) {
       setQuestions(quiz.questions || []);
       setTimeLimit(quiz.timeLimit !== undefined ? quiz.timeLimit : 15);
+      setIsComprehensive(quiz.isComprehensive || false);
+      setPassage(quiz.passage || "");
     }
     else if (quiz === null) {
       setQuestions([]);
       setTimeLimit(15);
+      setIsComprehensive(false);
+      setPassage("");
     }
   }, [quiz]);
 
@@ -122,6 +128,8 @@ export default function DayEditor({ dayId, onClose }) {
         dayId, 
         questions, 
         timeLimit: timeLimit ? parseInt(timeLimit) : undefined,
+        isComprehensive,
+        passage,
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -278,7 +286,16 @@ export default function DayEditor({ dayId, onClose }) {
       <div className="mb-8">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
           <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">QUIZ_QUESTIONS</p>
-          <div className="flex gap-2">
+          <div className="flex gap-2 items-center">
+            <label className="flex items-center gap-2 cursor-pointer mr-4">
+              <input 
+                type="checkbox" 
+                checked={isComprehensive} 
+                onChange={(e) => setIsComprehensive(e.target.checked)} 
+                className="w-4 h-4 rounded border-black/20 dark:border-white/20 accent-black dark:accent-white" 
+              />
+              <span className="font-mono text-xs uppercase tracking-widest text-black/60 dark:text-white/60">Comprehensive Passage</span>
+            </label>
             <button onClick={async () => {
               if (confirm("WARNING: This will wipe all existing quiz scores for this day and deduct points from the leaderboard. Students will be able to retake the quiz. Are you absolutely sure?")) {
                 await resetAllQuizAttempts({ dayId });
@@ -296,6 +313,18 @@ export default function DayEditor({ dayId, onClose }) {
           </div>
         </div>
 
+        {isComprehensive && (
+          <div className="mb-6">
+            <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">PASSAGE / ESSAY (MARKDOWN)</label>
+            <textarea
+              value={passage}
+              onChange={e => setPassage(e.target.value)}
+              placeholder="Paste the passage here..."
+              rows={6}
+              className={fieldClass}
+            />
+          </div>
+        )}
 
         {questions.length === 0 ? (
           <div className="py-6 text-center border border-dashed border-black/10 dark:border-white/10 rounded-lg">

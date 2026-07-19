@@ -155,6 +155,8 @@ export const upsertQuiz = mutation({
   args: {
     dayId: v.id("days"),
     timeLimit: v.optional(v.number()),
+    isComprehensive: v.optional(v.boolean()),
+    passage: v.optional(v.string()),
     questions: v.array(
       v.object({
         question: v.string(),
@@ -173,6 +175,8 @@ export const upsertQuiz = mutation({
     const quizData = { 
       questions: args.questions, 
       timeLimit: args.timeLimit,
+      isComprehensive: args.isComprehensive,
+      passage: args.passage,
     };
 
     if (existing) {

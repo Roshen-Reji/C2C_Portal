@@ -315,19 +315,49 @@ export default function QuizPage() {
     setSaving(false);
   };
 
+  const wrapperClass = quiz.isComprehensive 
+    ? "max-w-6xl mx-auto py-10 px-4 grid grid-cols-1 lg:grid-cols-2 gap-8 items-start"
+    : "max-w-2xl mx-auto py-10 px-4";
+
   return (
-    <div className="max-w-2xl mx-auto py-10">
+    <div className={wrapperClass}>
       
-      {/* Back */}
-      <Link
-        href={`/admin/roadmap/${dayId}`}
-        className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-black/30 dark:text-white/30 hover:text-black dark:hover:text-white transition-colors mb-8"
-      >
-        <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
-          <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-        BACK_TO_LESSON
-      </Link>
+      {/* Passage Side (Only for comprehensive) */}
+      {quiz.isComprehensive && (
+        <div className="lg:sticky lg:top-8 flex flex-col max-h-[50vh] lg:max-h-[calc(100vh-4rem)]">
+          <Link
+            href={`/admin/roadmap/${dayId}`}
+            className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-black/30 dark:text-white/30 hover:text-black dark:hover:text-white transition-colors mb-6 shrink-0"
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+              <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+            BACK_TO_LESSON
+          </Link>
+
+          <div className="border border-black/[0.06] dark:border-white/[0.06] rounded-xl p-6 bg-[#F8F9FA] dark:bg-[#111111] overflow-y-auto flex-1">
+            <p className="font-mono text-[9px] tracking-[0.3em] text-black/40 dark:text-white/40 uppercase mb-4 sticky top-0 bg-[#F8F9FA] dark:bg-[#111111] pb-2 font-bold border-b border-black/5 dark:border-white/5">READING_PASSAGE</p>
+            <div className="font-mono text-sm text-black/80 dark:text-white/80 leading-relaxed whitespace-pre-wrap">
+              {quiz.passage}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Question Side */}
+      <div className={quiz.isComprehensive ? "flex flex-col mt-4 lg:mt-0" : ""}>
+        
+        {!quiz.isComprehensive && (
+          <Link
+            href={`/admin/roadmap/${dayId}`}
+            className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-black/30 dark:text-white/30 hover:text-black dark:hover:text-white transition-colors mb-8"
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+              <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+            BACK_TO_LESSON
+          </Link>
+        )}
 
       {/* Progress bar */}
       <div className="mb-8">
@@ -418,6 +448,7 @@ export default function QuizPage() {
           </AnimatePresence>
         </motion.div>
       </AnimatePresence>
+      </div>
     </div>
   );
 }
