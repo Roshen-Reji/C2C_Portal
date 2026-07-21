@@ -47,6 +47,8 @@ export default function QuizPage() {
           const skew = Date.now() - (result.state.serverNow || Date.now());
           setQuizState({ ...result.state, clientSkew: skew });
           setSelected(null);
+        } else if (!result.isFullyCompleted) {
+          router.push(`/admin/roadmap/${dayId}`);
         }
       }
     } catch (e) {
