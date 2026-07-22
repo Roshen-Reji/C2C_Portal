@@ -162,6 +162,7 @@ export const upsertQuiz = mutation({
         question: v.string(),
         options: v.array(v.string()),
         answerIndex: v.number(),
+        imageUrl: v.optional(v.string()),
       })
     )),
     sections: v.optional(v.array(
@@ -177,6 +178,7 @@ export const upsertQuiz = mutation({
             question: v.string(),
             options: v.array(v.string()),
             answerIndex: v.number(),
+            imageUrl: v.optional(v.string()),
           })
         ),
       })
