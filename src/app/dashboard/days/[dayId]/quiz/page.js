@@ -165,6 +165,11 @@ export default function QuizPage() {
                 <p className="font-mono text-[10px] tracking-widest text-black/40 dark:text-white/40 uppercase mb-3">
                   Question {String(idx + 1).padStart(2, "0")}
                 </p>
+                {q.imageUrl && (
+                  <div className="mb-4 rounded-xl overflow-hidden border border-black/[0.06] dark:border-white/[0.06] bg-white dark:bg-[#0a0a0a] inline-block">
+                    <img src={q.imageUrl} alt={`Question ${idx + 1}`} className="max-h-56 object-contain" loading="lazy" />
+                  </div>
+                )}
                 <p className="font-display font-bold text-lg tracking-tight text-black dark:text-white mb-5 leading-snug whitespace-pre-wrap">
                   {q.question}
                 </p>
@@ -281,6 +286,25 @@ export default function QuizPage() {
                 <p className="font-display font-bold text-lg tracking-tight text-black dark:text-white mb-5 leading-snug whitespace-pre-wrap">
                   {sel.question}
                 </p>
+                {/* Show image in review if question had one — lookup from quiz data */}
+                {(() => {
+                  // Find the image URL from the original quiz data
+                  let imgUrl = null;
+                  if (quiz?.sections) {
+                    for (const sec of quiz.sections) {
+                      const found = sec.questions?.find(q => q.question === sel.question);
+                      if (found?.imageUrl) { imgUrl = found.imageUrl; break; }
+                    }
+                  } else if (quiz?.questions) {
+                    const found = quiz.questions.find(q => q.question === sel.question);
+                    if (found?.imageUrl) imgUrl = found.imageUrl;
+                  }
+                  return imgUrl ? (
+                    <div className="mb-4 rounded-xl overflow-hidden border border-black/[0.06] dark:border-white/[0.06] bg-white dark:bg-[#0a0a0a] inline-block">
+                      <img src={imgUrl} alt="" className="max-h-48 object-contain" loading="lazy" />
+                    </div>
+                  ) : null;
+                })()}
                 <div className="space-y-2">
                   {sel.options.map((opt, optIdx) => {
                     const isSelected = sel.selectedIndex === optIdx;
@@ -420,6 +444,24 @@ export default function QuizPage() {
           className="border border-black/[0.06] dark:border-white/[0.06] rounded-xl p-8 bg-white dark:bg-[#0a0a0a]"
         >
           <p className="font-mono text-[9px] tracking-[0.3em] text-black/25 dark:text-white/25 uppercase mb-4">QUESTION</p>
+
+          {/* Question Image */}
+          {current.imageUrl && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+              className="mb-5 rounded-xl overflow-hidden border border-black/[0.06] dark:border-white/[0.06] bg-[#F8F9FA] dark:bg-[#111111] inline-block"
+            >
+              <img
+                src={current.imageUrl}
+                alt={`Question ${currentIndex + 1}`}
+                className="max-h-64 w-auto object-contain"
+                loading="eager"
+              />
+            </motion.div>
+          )}
+
           <h2 className="font-display font-black text-2xl tracking-tight text-black dark:text-white mb-8 leading-snug whitespace-pre-wrap">
             {current.question}
           </h2>
