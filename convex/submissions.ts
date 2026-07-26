@@ -74,6 +74,8 @@ export const listSubmissions = query({
       const maxPoints = sub.isLate ? (day?.taskPointsLate || 0) : (day?.taskPointsOnTime || 0);
       return Object.assign({}, sub, {
         userName: student?.name || student?.email || "Unknown User",
+        studentDepartment: student?.department || "—",
+        studentYear: student?.year || "—",
         assignedVolunteerId: student?.assignedVolunteerId,
         dayTitle: day?.title || "Unknown Day",
         weekTitle: week?.title || "Unknown Week",

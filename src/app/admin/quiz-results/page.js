@@ -160,6 +160,10 @@ export default function QuizResultsPage() {
                     <td className="px-5 py-4">
                       <span className="font-mono text-sm font-bold text-black dark:text-white uppercase tracking-wider block">{sub.studentName}</span>
                       <span className="font-mono text-[9px] text-black/40 dark:text-white/40 tracking-widest">{sub.studentEmail}</span>
+                      <div className="mt-1 flex flex-col">
+                        <span className="font-mono text-[9px] text-black/50 dark:text-white/50 uppercase">{sub.studentDepartment}</span>
+                        <span className="font-mono text-[8px] text-black/40 dark:text-white/40 uppercase">{sub.studentYear}</span>
+                      </div>
                     </td>
                     <td className="px-5 py-4 max-w-[300px]">
                       <span className="font-mono text-[10px] text-black/40 dark:text-white/40 uppercase tracking-widest block mb-0.5">{sub.weekTitle}</span>
@@ -278,6 +282,10 @@ export default function QuizResultsPage() {
                 <div>
                   <span className="font-mono text-sm font-bold text-black dark:text-white uppercase tracking-wider block">{sub.studentName}</span>
                   <span className="font-mono text-[9px] text-black/40 dark:text-white/40 tracking-widest block mt-0.5">{sub.studentEmail}</span>
+                  <div className="mt-1 flex flex-col">
+                    <span className="font-mono text-[9px] text-black/50 dark:text-white/50 uppercase">{sub.studentDepartment}</span>
+                    <span className="font-mono text-[8px] text-black/40 dark:text-white/40 uppercase">{sub.studentYear}</span>
+                  </div>
                 </div>
                 <div className="text-right flex items-center justify-end gap-2">
                   {editingScoreId === sub._id ? (

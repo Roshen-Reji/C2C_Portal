@@ -32,7 +32,9 @@ function ProfileContent() {
   const updateProfile = useMutation(api.users.updateProfile);
   const updatePassword = useAction(api.password.updatePassword);
 
-  const [name, setName] = useState("");
+    const [name, setName] = useState("");
+  const [department, setDepartment] = useState("");
+  const [year, setYear] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   // Password Reset States
@@ -41,7 +43,11 @@ function ProfileContent() {
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
-    if (user?.name) setName(user.name);
+    if (user) {
+      if (user.name) setName(user.name);
+      if (user.department) setDepartment(user.department);
+      if (user.year) setYear(user.year);
+    }
   }, [user]);
 
   const handleSaveProfile = async (e) => {
@@ -49,7 +55,7 @@ function ProfileContent() {
     if (!name.trim()) return;
     setIsSaving(true);
     try {
-      await updateProfile({ name });
+      await updateProfile({ name, department, year });
       alert("Profile updated successfully!");
     } catch (e) {
       console.error(e);
@@ -88,6 +94,8 @@ function ProfileContent() {
   const creationDate = user?._creationTime
     ? new Date(user._creationTime).toLocaleDateString('en-GB')
     : "Unknown";
+
+  const isStudent = user?.role === "student" || !user?.role;
 
   return (
     <motion.div
@@ -176,6 +184,37 @@ function ProfileContent() {
                     {user?.email || "No email"}
                   </div>
                 </div>
+                {isStudent && (
+                  <>
+                    <div>
+                      <label className="block text-[10px] font-mono tracking-widest uppercase text-black/50 dark:text-white/50 mb-2">Department</label>
+                      <select
+                        value={department}
+                        onChange={e => setDepartment(e.target.value)}
+                        className="w-full bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-4 py-2.5 text-sm focus:border-black/30 dark:focus:border-white/30 outline-none appearance-none"
+                      >
+                        <option value="" disabled className="dark:bg-[#111]">Select Department</option>
+                        <option value="CSE" className="dark:bg-[#111]">CSE</option>
+                        <option value="EC" className="dark:bg-[#111]">EC</option>
+                        <option value="EEE" className="dark:bg-[#111]">EEE</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-mono tracking-widest uppercase text-black/50 dark:text-white/50 mb-2">Year</label>
+                      <select
+                        value={year}
+                        onChange={e => setYear(e.target.value)}
+                        className="w-full bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-4 py-2.5 text-sm focus:border-black/30 dark:focus:border-white/30 outline-none appearance-none"
+                      >
+                        <option value="" disabled className="dark:bg-[#111]">Select Year</option>
+                        <option value="1st Year" className="dark:bg-[#111]">1st Year</option>
+                        <option value="2nd Year" className="dark:bg-[#111]">2nd Year</option>
+                        <option value="3rd Year" className="dark:bg-[#111]">3rd Year</option>
+                        <option value="4th Year" className="dark:bg-[#111]">4th Year</option>
+                      </select>
+                    </div>
+                  </>
+                )}
               </div>
               <button
                 type="submit"

@@ -1,16 +1,39 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import Link from "next/link";
 import { Skeleton } from "../../../components/ui/skeleton";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import LinkifiedText from "@/components/LinkifiedText";
+import { useState } from "react";
 
 export default function RoadmapPage() {
+  const user = useQuery(api.users.current);
   const weeks = useQuery(api.content.getWeeks);
-  
-  if (weeks === undefined) {
+  const updateProfile = useMutation(api.users.updateProfile);
+
+  const [selectedDept, setSelectedDept] = useState("");
+  const [selectedYear, setSelectedYear] = useState("");
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+
+  const isStudent = user && (!user.role || user.role === "student");
+  const needsProfileSetup = isStudent && (!user.department || !user.year);
+
+  const handleSaveSetup = async () => {
+    if (!selectedDept || !selectedYear) return;
+    setIsSavingProfile(true);
+    try {
+      await updateProfile({ department: selectedDept, year: selectedYear });
+    } catch (err) {
+      console.error(err);
+      alert("Failed to save profile. Please try again.");
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  if (weeks === undefined || user === undefined) {
     return (
       <div className="max-w-4xl mx-auto space-y-6 pt-10">
         <Skeleton className="h-8 w-1/3 bg-black/5" />
@@ -24,94 +47,166 @@ export default function RoadmapPage() {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-      className="max-w-4xl mx-auto pb-24"
+      className="max-w-4xl mx-auto pb-24 relative"
     >
-      {/* Header */}
-      <div className="border-b border-black/[0.06] dark:border-white/[0.06] pb-8 mb-16">
-        <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-3 flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
-          COGNITION_MAP // ACTIVATED
-        </p>
-        <h1 className="text-4xl font-display font-black tracking-tighter uppercase text-black dark:text-white">
-          Bootcamp Roadmap.
-        </h1>
-        <p className="text-black/40 dark:text-white/40 mt-2 font-mono text-xs tracking-wider uppercase">
-          {weeks.length} WEEK_CLUSTERS LOADED // SEQUENTIAL_MODE
-        </p>
-      </div>
-
-      {/* Timeline */}
-      <div className="relative pl-8 md:pl-12">
-        {/* Main vertical trace line */}
-        <div className="absolute top-0 bottom-0 left-4 md:left-6 w-[1px] bg-black/[0.06] dark:bg-white/[0.06] z-0"></div>
-
-        <div className="space-y-16">
-          {weeks.map((week, index) => {
-            const now = Date.now();
-            const isWeekLocked = week.unlockAt && now < week.unlockAt;
-            return (
-            <motion.div
-              key={week._id}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.5, delay: index * 0.1, ease: [0.16, 1, 0.3, 1] }}
-              className="relative z-10"
+      <AnimatePresence>
+        {needsProfileSetup && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="absolute inset-0 z-50 flex items-start justify-center pt-24 bg-white/80 dark:bg-[#0a0a0a]/80 backdrop-blur-sm"
+          >
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              className="w-full max-w-md bg-white dark:bg-[#111111] border border-black/10 dark:border-white/10 p-8 rounded-2xl shadow-2xl"
             >
-              {/* Week Node */}
-              <div className="flex items-start gap-6 mb-8">
-                {/* Node dot */}
-                <div className="relative z-10 w-8 h-8 rounded-full bg-white dark:bg-[#0a0a0a] border-2 border-black dark:border-white flex items-center justify-center shrink-0 -ml-8 md:-ml-10">
-                  <span className="font-mono text-[9px] font-bold text-black dark:text-white">{index + 1}</span>
+              <h2 className="font-display font-black text-2xl uppercase mb-2 text-black dark:text-white">Welcome!</h2>
+              <p className="font-mono text-xs text-black/60 dark:text-white/60 mb-8">
+                Please select your department and year to personalize your roadmap and get access to your specific tasks and questions.
+              </p>
+              
+              <div className="space-y-6">
+                <div>
+                  <label className="block font-mono text-[10px] tracking-widest uppercase text-black/50 dark:text-white/50 mb-3">Department</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {["CSE", "EC", "EEE"].map(dept => (
+                      <button
+                        key={dept}
+                        onClick={() => setSelectedDept(dept)}
+                        className={`font-mono text-xs uppercase py-3 rounded-lg border transition-colors ${
+                          selectedDept === dept 
+                            ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black" 
+                            : "border-black/10 text-black/60 hover:bg-black/5 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/5"
+                        }`}
+                      >
+                        {dept}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[10px] tracking-widest uppercase text-black/50 dark:text-white/50 mb-3">Year</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {["1st Year", "2nd Year", "3rd Year", "4th Year"].map(yr => (
+                      <button
+                        key={yr}
+                        onClick={() => setSelectedYear(yr)}
+                        className={`font-mono text-xs uppercase py-3 rounded-lg border transition-colors ${
+                          selectedYear === yr 
+                            ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black" 
+                            : "border-black/10 text-black/60 hover:bg-black/5 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/5"
+                        }`}
+                      >
+                        {yr}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                onClick={handleSaveSetup}
+                disabled={!selectedDept || !selectedYear || isSavingProfile}
+                className="w-full mt-8 bg-black dark:bg-white text-white dark:text-black font-mono text-xs uppercase tracking-wider py-4 rounded-xl hover:opacity-80 transition-opacity disabled:opacity-50"
+              >
+                {isSavingProfile ? "SAVING..." : "SAVE_&_CONTINUE"}
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className={needsProfileSetup ? "pointer-events-none opacity-20 filter blur-sm transition-all" : "transition-all"}>
+        {/* Header */}
+        <div className="border-b border-black/[0.06] dark:border-white/[0.06] pb-8 mb-16">
+          <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-3 flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+            COGNITION_MAP // ACTIVATED
+          </p>
+          <h1 className="text-4xl font-display font-black tracking-tighter uppercase text-black dark:text-white">
+            Bootcamp Roadmap.
+          </h1>
+          <p className="text-black/40 dark:text-white/40 mt-2 font-mono text-xs tracking-wider uppercase">
+            {weeks.length} WEEK_CLUSTERS LOADED // SEQUENTIAL_MODE
+            {!needsProfileSetup && user?.department && ` // TARGET: ${user.department}`}
+          </p>
+        </div>
+
+        {/* Timeline */}
+        <div className="relative pl-8 md:pl-12">
+          {/* Main vertical trace line */}
+          <div className="absolute top-0 bottom-0 left-4 md:left-6 w-[1px] bg-black/[0.06] dark:bg-white/[0.06] z-0"></div>
+
+          <div className="space-y-16">
+            {weeks.map((week, index) => {
+              const now = Date.now();
+              const isWeekLocked = week.unlockAt && now < week.unlockAt;
+              return (
+              <motion.div
+                key={week._id}
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.5, delay: index * 0.1, ease: [0.16, 1, 0.3, 1] }}
+                className="relative z-10"
+              >
+                {/* Week Node */}
+                <div className="flex items-start gap-6 mb-8">
+                  {/* Node dot */}
+                  <div className="relative z-10 w-8 h-8 rounded-full bg-white dark:bg-[#0a0a0a] border-2 border-black dark:border-white flex items-center justify-center shrink-0 -ml-8 md:-ml-10">
+                    <span className="font-mono text-[9px] font-bold text-black dark:text-white">{index + 1}</span>
+                  </div>
+                  
+                  <div className="flex-1 pt-1">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-2">
+                      <div>
+                        <p className="font-mono text-[9px] tracking-[0.3em] text-black/40 dark:text-white/40 uppercase mb-1">
+                          WEEK_CLUSTER // {String(index + 1).padStart(2, "0")}
+                        </p>
+                        <h3 className="text-2xl font-display font-black tracking-tighter uppercase text-black dark:text-white">{week.title}</h3>
+                      </div>
+                      <span className={`font-mono text-[9px] uppercase tracking-widest px-3 py-1.5 border rounded-full self-start ${
+                        isWeekLocked 
+                          ? "border-orange-500/20 text-orange-500 bg-orange-500/5" 
+                          : week.status === "ACTIVE"
+                            ? "border-green-500/30 text-green-600 dark:text-green-400 bg-green-500/10"
+                            : "border-black/10 dark:border-white/10 text-black/50 dark:text-white/50 bg-black/5 dark:bg-white/5"
+                      }`}>
+                        {isWeekLocked ? `UNLOCKS ${new Date(week.unlockAt).toLocaleDateString('en-GB')}` : week.status}
+                      </span>
+                    </div>
+                    {week.description && (
+                      <p className="text-black/50 dark:text-white/50 text-sm font-mono leading-relaxed max-w-2xl">
+                        <LinkifiedText>{week.description}</LinkifiedText>
+                      </p>
+                    )}
+                  </div>
                 </div>
                 
-                <div className="flex-1 pt-1">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-2">
-                    <div>
-                      <p className="font-mono text-[9px] tracking-[0.3em] text-black/40 dark:text-white/40 uppercase mb-1">
-                        WEEK_CLUSTER // {String(index + 1).padStart(2, "0")}
-                      </p>
-                      <h3 className="text-2xl font-display font-black tracking-tighter uppercase text-black dark:text-white">{week.title}</h3>
-                    </div>
-                    <span className={`font-mono text-[9px] uppercase tracking-widest px-3 py-1.5 border rounded-full self-start ${
-                      isWeekLocked 
-                        ? "border-orange-500/20 text-orange-500 bg-orange-500/5" 
-                        : week.status === "ACTIVE"
-                          ? "border-green-500/30 text-green-600 dark:text-green-400 bg-green-500/10"
-                          : "border-black/10 dark:border-white/10 text-black/50 dark:text-white/50 bg-black/5 dark:bg-white/5"
-                    }`}>
-                      {isWeekLocked ? `UNLOCKS ${new Date(week.unlockAt).toLocaleDateString('en-GB')}` : week.status}
-                    </span>
-                  </div>
-                  {week.description && (
-                    <p className="text-black/50 dark:text-white/50 text-sm font-mono leading-relaxed max-w-2xl">
-                      <LinkifiedText>{week.description}</LinkifiedText>
-                    </p>
-                  )}
+                {/* Days List */}
+                <div className="pl-8 md:pl-14">
+                  <WeekDays weekId={week._id} isWeekLocked={isWeekLocked} skipFetch={needsProfileSetup} />
                 </div>
-              </div>
-              
-              {/* Days List */}
-              <div className="pl-8 md:pl-14">
-                <WeekDays weekId={week._id} isWeekLocked={isWeekLocked} />
-              </div>
-            </motion.div>
-          )})}
+              </motion.div>
+            )})}
 
-          {weeks.length === 0 && (
-            <div className="text-center py-24 relative z-10 bg-white dark:bg-[#0a0a0a] border border-dashed border-black/10 dark:border-white/10 rounded-2xl">
-              <p className="font-mono text-[10px] tracking-widest text-black/30 dark:text-white/30 uppercase">
-                NO_CONTENT_NODES // AWAITING_ADMIN_RELEASE
-              </p>
-            </div>
-          )}
+            {weeks.length === 0 && (
+              <div className="text-center py-24 relative z-10 bg-white dark:bg-[#0a0a0a] border border-dashed border-black/10 dark:border-white/10 rounded-2xl">
+                <p className="font-mono text-[10px] tracking-widest text-black/30 dark:text-white/30 uppercase">
+                  NO_CONTENT_NODES // AWAITING_ADMIN_RELEASE
+                </p>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </motion.div>
   );
 }
 
-function WeekDays({ weekId, isWeekLocked }) {
-  const days = useQuery(api.content.getDays, { weekId });
+function WeekDays({ weekId, isWeekLocked, skipFetch }) {
+  const days = useQuery(api.content.getDays, skipFetch ? "skip" : { weekId });
   const now = Date.now();
 
   if (days === undefined) {
@@ -181,3 +276,4 @@ function WeekDays({ weekId, isWeekLocked }) {
     </div>
   );
 }
+

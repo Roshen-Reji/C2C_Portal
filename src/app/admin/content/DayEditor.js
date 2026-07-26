@@ -36,11 +36,12 @@ export default function DayEditor({ dayId, onClose }) {
   const upsertQuiz = useMutation(api.content.upsertQuiz);
   const resetAllQuizAttempts = useMutation(api.content.resetAllQuizAttempts);
 
-  const [formData, setFormData] = useState({ 
+    const [formData, setFormData] = useState({ 
     title: "", description: "", videoUrl: "", googleMeetLink: "", taskDescription: "",
     isLiveSession: false,
     unlockAtStr: "", deadlineAtStr: "", lateDeadlineAtStr: "",
-    quizPointsOnTime: 0, taskPointsOnTime: 0, taskPointsLate: 0, order: 0
+    quizPointsOnTime: 0, taskPointsOnTime: 0, taskPointsLate: 0, order: 0,
+    targetDepartments: [], targetYears: []
   });
   const [sections, setSections] = useState([]);
   const [references, setReferences] = useState([]);
@@ -71,7 +72,9 @@ export default function DayEditor({ dayId, onClose }) {
         quizPointsOnTime: day.quizPointsOnTime || 0,
         taskPointsOnTime: day.taskPointsOnTime || 0,
         taskPointsLate: day.taskPointsLate || 0,
-        order: day.order || 0
+        order: day.order || 0,
+        targetDepartments: day.targetDepartments || [],
+        targetYears: day.targetYears || []
       });
       setReferences(day.references || []);
       setDescriptiveQuestions(day.descriptiveQuestions || []);
@@ -125,6 +128,8 @@ export default function DayEditor({ dayId, onClose }) {
         taskPointsOnTime: Math.max(0, parseInt(formData.taskPointsOnTime) || 0),
         taskPointsLate: Math.max(0, parseInt(formData.taskPointsLate) || 0),
         order: parseInt(formData.order) || 0,
+        targetDepartments: formData.targetDepartments,
+        targetYears: formData.targetYears,
         references: references.filter(r => r.trim() !== ""),
         descriptiveQuestions: descriptiveQuestions.filter(q => q.trim() !== ""),
         feedbackEnabled,
@@ -159,6 +164,17 @@ export default function DayEditor({ dayId, onClose }) {
   const addQuestion = () =>
     setQuestions([...questions, { question: "New Question", options: ["Option A", "Option B"], answerIndex: 0 }]);
 
+  const toggleTarget = (field, value) => {
+    setFormData(prev => {
+      const current = prev[field] || [];
+      if (current.includes(value)) {
+        return { ...prev, [field]: current.filter(v => v !== value) };
+      } else {
+        return { ...prev, [field]: [...current, value] };
+      }
+    });
+  };
+
   if (!day) return (
     <div className="py-10 text-center">
       <p className="font-mono text-[10px] tracking-widest text-black/25 dark:text-white/25 uppercase">LOADING_DAY_EDITOR...</p>
@@ -185,6 +201,53 @@ export default function DayEditor({ dayId, onClose }) {
             <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
           </svg>
         </button>
+      </div>
+
+      {/* Target Audiences */}
+      <div className="mb-8 p-4 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-[#F8F9FA] dark:bg-[#111111]">
+        <div className="mb-4">
+          <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">TARGET_AUDIENCE</p>
+          <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mt-0.5">Leave blank to make this day visible to everyone.</p>
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-2">TARGET_DEPARTMENTS</label>
+            <div className="flex flex-wrap gap-2">
+              {["CSE", "EC", "EEE"].map(dept => (
+                <button
+                  key={dept}
+                  onClick={() => toggleTarget("targetDepartments", dept)}
+                  className={`font-mono text-xs uppercase px-3 py-1.5 rounded-lg border transition-colors ${
+                    (formData.targetDepartments || []).includes(dept)
+                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black" 
+                      : "border-black/10 text-black/60 hover:bg-black/5 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/5"
+                  }`}
+                >
+                  {dept}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-2">TARGET_YEARS</label>
+            <div className="flex flex-wrap gap-2">
+              {["1st Year", "2nd Year", "3rd Year", "4th Year"].map(yr => (
+                <button
+                  key={yr}
+                  onClick={() => toggleTarget("targetYears", yr)}
+                  className={`font-mono text-xs uppercase px-3 py-1.5 rounded-lg border transition-colors ${
+                    (formData.targetYears || []).includes(yr)
+                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black" 
+                      : "border-black/10 text-black/60 hover:bg-black/5 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/5"
+                  }`}
+                >
+                  {yr}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Form fields */}

@@ -195,7 +195,7 @@ export default function UsersPage() {
           <table className="w-full text-left whitespace-nowrap min-w-max">
             <thead>
               <tr className="border-b border-black/[0.06] dark:border-white/[0.06] bg-[#F8F9FA] dark:bg-[#111111]">
-                {["IDENTITY", "ROLE_NODE", "PARTICIPANT_ID", "ACTIONS"].map(col => (
+                {["IDENTITY", "ROLE_NODE", "PARTICIPANT_ID", "DEPT / YEAR", "ACTIONS"].map(col => (
                   <th key={col} className="px-5 py-4 font-mono text-[9px] tracking-[0.25em] text-black/30 dark:text-white/30 uppercase font-bold">
                     {col}
                   </th>
@@ -222,6 +222,12 @@ export default function UsersPage() {
                   </td>
                   <td className="px-5 py-4">
                     <span className="font-mono text-xs text-black/40 dark:text-white/40">{u.participantId || "NULL"}</span>
+                  </td>
+                  <td className="px-5 py-4">
+                    <div className="flex flex-col">
+                      <span className="font-mono text-xs font-bold text-black dark:text-white">{u.department || "—"}</span>
+                      <span className="font-mono text-[10px] text-black/40 dark:text-white/40">{u.year || "—"}</span>
+                    </div>
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex flex-row flex-wrap items-center gap-4">
@@ -318,9 +324,17 @@ export default function UsersPage() {
                 </span>
               </div>
               
-              <div className="mb-4">
-                <span className="font-mono text-[8px] text-black/30 dark:text-white/30 uppercase tracking-widest block mb-1">PARTICIPANT_ID</span>
-                <span className="font-mono text-xs text-black/40 dark:text-white/40">{u.participantId || "NULL"}</span>
+              <div className="mb-4 flex flex-wrap gap-6">
+                <div>
+                  <span className="font-mono text-[8px] text-black/30 dark:text-white/30 uppercase tracking-widest block mb-1">PARTICIPANT_ID</span>
+                  <span className="font-mono text-xs text-black/40 dark:text-white/40">{u.participantId || "NULL"}</span>
+                </div>
+                <div>
+                  <span className="font-mono text-[8px] text-black/30 dark:text-white/30 uppercase tracking-widest block mb-1">DEPT / YEAR</span>
+                  <span className="font-mono text-xs text-black/60 dark:text-white/60">
+                    {u.department ? `${u.department} ${u.year ? `(${u.year})` : ""}` : "—"}
+                  </span>
+                </div>
               </div>
 
               <div className="flex flex-col gap-3 pt-4 border-t border-black/[0.04] dark:border-white/[0.04]">

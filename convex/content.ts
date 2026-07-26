@@ -31,6 +31,22 @@ export const getDays = query({
     } else {
       days = await ctx.db.query("days").collect();
     }
+    
+    // Filter days based on user department and year if they are a student
+    const userId = await auth.getUserId(ctx);
+    if (userId) {
+      const user = await ctx.db.get(userId);
+      if (user && (!user.role || user.role === "student")) {
+        days = days.filter((day) => {
+          const depMatch = !day.targetDepartments || day.targetDepartments.length === 0 || 
+                           (user.department && day.targetDepartments.includes(user.department));
+          const yearMatch = !day.targetYears || day.targetYears.length === 0 || 
+                            (user.year && day.targetYears.includes(user.year));
+          return depMatch && yearMatch;
+        });
+      }
+    }
+    
     return days.sort((a, b) => (a.order || 0) - (b.order || 0));
   },
 });
@@ -66,6 +82,8 @@ export const createDay = mutation({
     title: v.string(),
     description: v.optional(v.string()),
     order: v.number(),
+    targetDepartments: v.optional(v.array(v.string())),
+    targetYears: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     await checkAdmin(ctx);
@@ -135,6 +153,8 @@ export const updateDay = mutation({
     order: v.optional(v.number()),
     taskDescription: v.optional(v.string()),
     descriptiveQuestions: v.optional(v.array(v.string())),
+    targetDepartments: v.optional(v.array(v.string())),
+    targetYears: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     await checkAdmin(ctx);
@@ -877,6 +897,8 @@ export const listQuizSubmissions = query({
         studentId: p.userId,
         studentName: student?.name || student?.email || "Unknown Student",
         studentEmail: student?.email,
+        studentDepartment: student?.department || "—",
+        studentYear: student?.year || "—",
         dayTitle: day?.title || "Unknown Day",
         dayId: p.dayId,
         weekTitle: week?.title || "Unknown Week",
