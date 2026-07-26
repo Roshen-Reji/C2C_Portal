@@ -13,9 +13,13 @@ export default function StudentDrawer({ isOpen, onClose, userId }) {
   const [editingQuizDayId, setEditingQuizDayId] = useState(null);
   const [newQuizScore, setNewQuizScore] = useState("");
 
-  const handleUpdateQuizScore = async (dayId) => {
+  const handleUpdateQuizScore = async (dayId, maxScore) => {
     const score = parseInt(newQuizScore, 10);
     if (!isNaN(score)) {
+      if (score < 0 || score > maxScore) {
+        alert(`Score must be between 0 and ${maxScore}`);
+        return;
+      }
       try {
         await updateQuizScore({
           targetUserId: userId,
@@ -175,12 +179,14 @@ export default function StudentDrawer({ isOpen, onClose, userId }) {
                                     <div className="flex items-center gap-2">
                                       <input 
                                         type="number" 
+                                        min="0"
+                                        max={day.maxQuizPoints}
                                         value={newQuizScore} 
                                         onChange={(e) => setNewQuizScore(e.target.value)}
                                         className="w-12 h-6 text-center border border-black/10 dark:border-white/10 rounded bg-transparent text-black dark:text-white"
                                       />
                                       <button 
-                                        onClick={() => handleUpdateQuizScore(day.dayId)}
+                                        onClick={() => handleUpdateQuizScore(day.dayId, day.maxQuizPoints)}
                                         className="px-2 py-1 bg-black text-white dark:bg-white dark:text-black rounded text-[8px]"
                                       >
                                         SAVE
