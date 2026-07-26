@@ -1,12 +1,34 @@
 "use client";
 
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useQuery } from "convex/react";
+import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Skeleton } from "../ui/skeleton";
 
 export default function StudentDrawer({ isOpen, onClose, userId }) {
   const data = useQuery(api.users.getUserPointsBreakdown, userId ? { targetUserId: userId } : "skip");
+  const updateQuizScore = useMutation(api.users.updateQuizScore);
+
+  const [editingQuizDayId, setEditingQuizDayId] = useState(null);
+  const [newQuizScore, setNewQuizScore] = useState("");
+
+  const handleUpdateQuizScore = async (dayId) => {
+    const score = parseInt(newQuizScore, 10);
+    if (!isNaN(score)) {
+      try {
+        await updateQuizScore({
+          targetUserId: userId,
+          dayId: dayId,
+          newScore: score,
+        });
+        setEditingQuizDayId(null);
+        setNewQuizScore("");
+      } catch (err) {
+        alert("Failed to update quiz score: " + err.message);
+      }
+    }
+  };
 
   return (
     <AnimatePresence>
@@ -149,9 +171,43 @@ export default function StudentDrawer({ isOpen, onClose, userId }) {
                               {day.maxQuizPoints > 0 && (
                                 <div className="flex justify-between items-center text-[10px] font-mono tracking-widest uppercase">
                                   <span className="text-black/50 dark:text-white/50">Quiz Points</span>
-                                  <span className={day.quizPoints > 0 ? "text-green-600 dark:text-green-400 font-bold" : "text-black/30 dark:text-white/30"}>
-                                    {day.quizPoints} / {day.maxQuizPoints}
-                                  </span>
+                                  {editingQuizDayId === day.dayId ? (
+                                    <div className="flex items-center gap-2">
+                                      <input 
+                                        type="number" 
+                                        value={newQuizScore} 
+                                        onChange={(e) => setNewQuizScore(e.target.value)}
+                                        className="w-12 h-6 text-center border border-black/10 dark:border-white/10 rounded bg-transparent text-black dark:text-white"
+                                      />
+                                      <button 
+                                        onClick={() => handleUpdateQuizScore(day.dayId)}
+                                        className="px-2 py-1 bg-black text-white dark:bg-white dark:text-black rounded text-[8px]"
+                                      >
+                                        SAVE
+                                      </button>
+                                      <button 
+                                        onClick={() => setEditingQuizDayId(null)}
+                                        className="px-2 py-1 bg-black/10 text-black dark:bg-white/10 dark:text-white rounded text-[8px]"
+                                      >
+                                        CANCEL
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-2">
+                                      <span className={day.quizPoints > 0 ? "text-green-600 dark:text-green-400 font-bold" : "text-black/30 dark:text-white/30"}>
+                                        {day.quizPoints} / {day.maxQuizPoints}
+                                      </span>
+                                      <button 
+                                        onClick={() => { setEditingQuizDayId(day.dayId); setNewQuizScore(day.quizPoints.toString()); }}
+                                        className="p-1 hover:bg-black/5 dark:hover:bg-white/5 rounded text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white transition-colors"
+                                        title="Edit Quiz Score"
+                                      >
+                                        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                        </svg>
+                                      </button>
+                                    </div>
+                                  )}
                                 </div>
                               )}
                               {day.maxTaskPoints > 0 && (
