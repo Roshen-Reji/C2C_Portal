@@ -8,8 +8,11 @@ import { motion, AnimatePresence } from "framer-motion";
 export default function QuizResultsPage() {
   const submissions = useQuery(api.content.listQuizSubmissions) || [];
   const resetSingleQuizAttempt = useMutation(api.content.resetSingleQuizAttempt);
+  const updateQuizScore = useMutation(api.users.updateQuizScore);
   
   const [expandedId, setExpandedId] = useState(null);
+  const [editingScoreId, setEditingScoreId] = useState(null);
+  const [newScore, setNewScore] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [weekFilter, setWeekFilter] = useState("All");
   const [dayFilter, setDayFilter] = useState("All");
@@ -51,6 +54,27 @@ export default function QuizResultsPage() {
   const toggleExpand = (id) => {
     if (expandedId === id) setExpandedId(null);
     else setExpandedId(id);
+  };
+
+  const handleUpdateScore = async (userId, dayId, maxScore) => {
+    const score = parseInt(newScore, 10);
+    if (!isNaN(score)) {
+      if (score < 0 || score > maxScore) {
+        alert(`Score must be between 0 and ${maxScore}`);
+        return;
+      }
+      try {
+        await updateQuizScore({
+          targetUserId: userId,
+          dayId: dayId,
+          newScore: score,
+        });
+        setEditingScoreId(null);
+        setNewScore("");
+      } catch (err) {
+        alert("Failed to update quiz score: " + err.message);
+      }
+    }
   };
 
   return (
@@ -142,9 +166,45 @@ export default function QuizResultsPage() {
                       <span className="font-mono text-xs text-black/80 dark:text-white/80 whitespace-normal break-words">{sub.dayTitle}</span>
                     </td>
                     <td className="px-5 py-4">
-                      <span className="font-mono text-[11px] text-black dark:text-white font-bold tracking-widest">
-                        {sub.quizScore !== undefined ? sub.quizScore : 0} / {sub.quizTotal !== undefined ? sub.quizTotal : 0}
-                      </span>
+                      {editingScoreId === sub._id ? (
+                        <div className="flex items-center gap-2">
+                          <input 
+                            type="number" 
+                            min="0"
+                            max={sub.quizTotal}
+                            value={newScore} 
+                            onChange={(e) => setNewScore(e.target.value)}
+                            className="w-12 h-6 text-center border border-black/10 dark:border-white/10 rounded bg-transparent text-black dark:text-white font-mono text-[10px]"
+                          />
+                          <button 
+                            onClick={() => handleUpdateScore(sub.studentId, sub.dayId, sub.quizTotal)}
+                            className="px-2 py-1 bg-black text-white dark:bg-white dark:text-black rounded text-[8px] font-mono tracking-widest uppercase"
+                          >
+                            SAVE
+                          </button>
+                          <button 
+                            onClick={() => setEditingScoreId(null)}
+                            className="px-2 py-1 bg-black/10 text-black dark:bg-white/10 dark:text-white rounded text-[8px] font-mono tracking-widest uppercase"
+                          >
+                            CANCEL
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[11px] text-black dark:text-white font-bold tracking-widest">
+                            {sub.quizScore !== undefined ? sub.quizScore : 0} / {sub.quizTotal !== undefined ? sub.quizTotal : 0}
+                          </span>
+                          <button 
+                            onClick={() => { setEditingScoreId(sub._id); setNewScore(sub.quizScore !== undefined ? sub.quizScore.toString() : "0"); }}
+                            className="p-1 hover:bg-black/5 dark:hover:bg-white/5 rounded text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white transition-colors"
+                            title="Edit Quiz Score"
+                          >
+                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                            </svg>
+                          </button>
+                        </div>
+                      )}
                     </td>
                     <td className="px-5 py-4 whitespace-nowrap">
                       <div className="flex flex-wrap gap-2">
@@ -219,11 +279,48 @@ export default function QuizResultsPage() {
                   <span className="font-mono text-sm font-bold text-black dark:text-white uppercase tracking-wider block">{sub.studentName}</span>
                   <span className="font-mono text-[9px] text-black/40 dark:text-white/40 tracking-widest block mt-0.5">{sub.studentEmail}</span>
                 </div>
-                <div className="text-right">
-                  <span className="font-mono text-[11px] text-black dark:text-white font-bold tracking-widest block">
-                    {sub.quizScore !== undefined ? sub.quizScore : 0} / {sub.quizTotal !== undefined ? sub.quizTotal : 0}
-                  </span>
-                  <span className="font-mono text-[8px] text-black/30 dark:text-white/30 uppercase tracking-widest">SCORE</span>
+                <div className="text-right flex items-center justify-end gap-2">
+                  {editingScoreId === sub._id ? (
+                    <div className="flex items-center gap-1">
+                      <input 
+                        type="number" 
+                        min="0"
+                        max={sub.quizTotal}
+                        value={newScore} 
+                        onChange={(e) => setNewScore(e.target.value)}
+                        className="w-10 h-6 text-center border border-black/10 dark:border-white/10 rounded bg-transparent text-black dark:text-white font-mono text-[10px]"
+                      />
+                      <button 
+                        onClick={() => handleUpdateScore(sub.studentId, sub.dayId, sub.quizTotal)}
+                        className="p-1 bg-black text-white dark:bg-white dark:text-black rounded text-[8px]"
+                      >
+                        OK
+                      </button>
+                      <button 
+                        onClick={() => setEditingScoreId(null)}
+                        className="p-1 bg-black/10 text-black dark:bg-white/10 dark:text-white rounded text-[8px]"
+                      >
+                        X
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div>
+                        <span className="font-mono text-[11px] text-black dark:text-white font-bold tracking-widest block">
+                          {sub.quizScore !== undefined ? sub.quizScore : 0} / {sub.quizTotal !== undefined ? sub.quizTotal : 0}
+                        </span>
+                        <span className="font-mono text-[8px] text-black/30 dark:text-white/30 uppercase tracking-widest">SCORE</span>
+                      </div>
+                      <button 
+                        onClick={() => { setEditingScoreId(sub._id); setNewScore(sub.quizScore !== undefined ? sub.quizScore.toString() : "0"); }}
+                        className="p-1.5 hover:bg-black/5 dark:hover:bg-white/5 rounded text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white transition-colors"
+                      >
+                        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                        </svg>
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
               

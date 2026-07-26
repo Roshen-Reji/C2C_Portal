@@ -831,6 +831,15 @@ export const updateQuizScore = mutation({
       .first();
 
     if (progress) {
+      if (args.newScore < 0) {
+        throw new Error("Score cannot be negative.");
+      }
+      
+      const maxScore = progress.quizTotal || 0;
+      if (maxScore > 0 && args.newScore > maxScore) {
+        throw new Error(`Score cannot exceed the maximum points (${maxScore}).`);
+      }
+
       await ctx.db.patch(progress._id, { quizScore: args.newScore });
     } else {
       throw new Error("No quiz progress found for this day.");

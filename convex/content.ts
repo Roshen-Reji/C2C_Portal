@@ -874,6 +874,7 @@ export const listQuizSubmissions = query({
       const week = day ? weekMap.get(day.weekId) : null;
       return {
         _id: p._id,
+        studentId: p.userId,
         studentName: student?.name || student?.email || "Unknown Student",
         studentEmail: student?.email,
         dayTitle: day?.title || "Unknown Day",
