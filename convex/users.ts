@@ -808,6 +808,36 @@ export const getBootcampCompletionReport = query({
   },
 });
 
+export const updateQuizScore = mutation({
+  args: { 
+    targetUserId: v.id("users"), 
+    dayId: v.id("days"), 
+    newScore: v.number() 
+  },
+  handler: async (ctx, args) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) throw new Error("Unauthorized");
+    
+    const caller = await ctx.db.get(userId);
+    if (caller?.role !== "admin" && caller?.role !== "volunteer") {
+      throw new Error("Unauthorized");
+    }
+
+    const progress = await ctx.db
+      .query("userProgress")
+      .withIndex("by_userId_dayId", (q) => 
+        q.eq("userId", args.targetUserId).eq("dayId", args.dayId)
+      )
+      .first();
+
+    if (progress) {
+      await ctx.db.patch(progress._id, { quizScore: args.newScore });
+    } else {
+      throw new Error("No quiz progress found for this day.");
+    }
+  },
+});
+
 
 
 
