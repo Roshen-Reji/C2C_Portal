@@ -444,30 +444,70 @@ export default function DayEditor({ dayId, onClose }) {
                       {/* Question Image Upload */}
                       <div className="pl-6 mb-3">
                         {q.imageUrl ? (
-                          <div className="relative inline-block group">
-                            <img
-                              src={q.imageUrl}
-                              alt={`Question ${qIdx + 1} image`}
-                              className="max-h-40 rounded-lg border border-black/[0.08] dark:border-white/[0.08] object-contain bg-white dark:bg-[#0a0a0a]"
-                            />
-                            <button
-                              onClick={async () => {
-                                if (window.confirm("Remove this image?")) {
-                                  try {
-                                    await deleteQuizImage(q.imageUrl);
-                                  } catch (e) {
-                                    console.warn("Could not delete from storage:", e);
+                          <div className="flex items-start gap-4">
+                            <div className="relative inline-block group">
+                              <img
+                                src={q.imageUrl}
+                                alt={`Question ${qIdx + 1} image`}
+                                className="max-h-40 rounded-lg border border-black/[0.08] dark:border-white/[0.08] object-contain bg-white dark:bg-[#0a0a0a]"
+                              />
+                              <button
+                                onClick={async () => {
+                                  if (window.confirm("Remove this image?")) {
+                                    try {
+                                      await deleteQuizImage(q.imageUrl);
+                                    } catch (e) {
+                                      console.warn("Could not delete from storage:", e);
+                                    }
+                                    const n = [...sections];
+                                    n[sIdx].questions[qIdx].imageUrl = undefined;
+                                    setSections(n);
                                   }
-                                  const n = [...sections];
-                                  n[sIdx].questions[qIdx].imageUrl = undefined;
-                                  setSections(n);
-                                }
-                              }}
-                              className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-lg text-xs font-bold"
-                              title="Remove image"
-                            >
-                              ×
-                            </button>
+                                }}
+                                className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-lg text-xs font-bold"
+                                title="Remove image"
+                              >
+                                ×
+                              </button>
+                            </div>
+                            <label className={`inline-flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider px-3 py-2 rounded-lg border border-dashed border-black/[0.15] dark:border-white/[0.15] hover:border-black/30 dark:hover:border-white/30 transition-all cursor-pointer ${
+                              uploadingImage === `${sIdx}-${qIdx}` ? "opacity-50 pointer-events-none" : "text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white"
+                            }`}>
+                              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+                                <path d="M11.5 2.5l2 2-9 9H2.5v-2l9-9z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                              {uploadingImage === `${sIdx}-${qIdx}` ? "UPLOADING..." : "CHANGE_IMAGE"}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={async (e) => {
+                                  const file = e.target.files?.[0];
+                                  if (!file) return;
+                                  setUploadingImage(`${sIdx}-${qIdx}`);
+                                  try {
+                                    const oldUrl = q.imageUrl;
+                                    const url = await uploadQuizImage(file);
+                                    if (oldUrl) {
+                                      try {
+                                        await deleteQuizImage(oldUrl);
+                                      } catch (err) {
+                                        console.warn("Could not delete old image from storage:", err);
+                                      }
+                                    }
+                                    const n = [...sections];
+                                    n[sIdx].questions[qIdx].imageUrl = url;
+                                    setSections(n);
+                                  } catch (err) {
+                                    console.error(err);
+                                    alert("Image upload failed: " + err.message);
+                                  } finally {
+                                    setUploadingImage(null);
+                                    e.target.value = "";
+                                  }
+                                }}
+                              />
+                            </label>
                           </div>
                         ) : (
                           <label className={`inline-flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider px-3 py-2 rounded-lg border border-dashed border-black/[0.15] dark:border-white/[0.15] hover:border-black/30 dark:hover:border-white/30 transition-all cursor-pointer ${
