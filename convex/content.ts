@@ -34,6 +34,8 @@ export const getDays = query({
     
     // Filter days based on user department and year if they are a student
     const userId = await auth.getUserId(ctx);
+    let daysWithStatus = days;
+    
     if (userId) {
       const user = await ctx.db.get(userId);
       if (user && (!user.role || user.role === "student")) {
@@ -45,9 +47,28 @@ export const getDays = query({
           return depMatch && yearMatch;
         });
       }
+
+      const mySubmissions = await ctx.db
+        .query("submissions")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .collect();
+
+      const myProgress = await ctx.db
+        .query("userProgress")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .collect();
+
+      daysWithStatus = days.map(day => {
+        const hasTask = !!day.taskDescription;
+        const sub = mySubmissions.find(s => s.dayId === day._id);
+        const taskCompleted = hasTask ? !!sub : (!!sub || (myProgress.find(p => p.dayId === day._id)?.quizCompleted || false));
+        return { ...day, isCompleted: taskCompleted };
+      });
+    } else {
+      daysWithStatus = days.map(day => ({ ...day, isCompleted: false }));
     }
     
-    return days.sort((a, b) => (a.order || 0) - (b.order || 0));
+    return daysWithStatus.sort((a, b) => (a.order || 0) - (b.order || 0));
   },
 });
 
@@ -55,6 +76,57 @@ export const getDay = query({
   args: { dayId: v.id("days") },
   handler: async (ctx, args) => {
     return await ctx.db.get(args.dayId);
+  },
+});
+
+export const getNextIncompleteDay = query({
+  args: { dayId: v.id("days") },
+  handler: async (ctx, args) => {
+    const currentDay = await ctx.db.get(args.dayId);
+    if (!currentDay) return null;
+
+    let days = await ctx.db.query("days").collect();
+    
+    const userId = await auth.getUserId(ctx);
+    if (!userId) return null;
+
+    const user = await ctx.db.get(userId);
+    if (user && (!user.role || user.role === "student")) {
+      days = days.filter((day) => {
+        const depMatch = !day.targetDepartments || day.targetDepartments.length === 0 || 
+                         (user.department && day.targetDepartments.includes(user.department));
+        const yearMatch = !day.targetYears || day.targetYears.length === 0 || 
+                          (user.year && day.targetYears.includes(user.year));
+        return depMatch && yearMatch;
+      });
+    }
+
+    days.sort((a, b) => (a.order || 0) - (b.order || 0));
+    days = days.filter(d => (d.order || 0) > (currentDay.order || 0) && !d.deleted);
+
+    if (days.length === 0) return null;
+
+    const mySubmissions = await ctx.db
+      .query("submissions")
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
+      .collect();
+
+    const myProgress = await ctx.db
+      .query("userProgress")
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
+      .collect();
+
+    for (const day of days) {
+      const hasTask = !!day.taskDescription;
+      const sub = mySubmissions.find(s => s.dayId === day._id);
+      const taskCompleted = hasTask ? !!sub : (!!sub || (myProgress.find(p => p.dayId === day._id)?.quizCompleted || false));
+      
+      if (!taskCompleted) {
+        return day._id;
+      }
+    }
+    
+    return null;
   },
 });
 

@@ -1,4 +1,5 @@
 import { internalMutation } from "./_generated/server";
+import { v } from "convex/values";
 
 export const makeAdmin = internalMutation({
   args: {},
@@ -20,5 +21,29 @@ export const makeAdmin = internalMutation({
 
     console.log(`Successfully elevated user ${latestUser.email || latestUser.name} to Admin!`);
     return `Success! User ${latestUser.email || latestUser.name} is now an Admin. Refresh your browser!`;
+  },
+});
+
+export const makeAdminByEmail = internalMutation({
+  args: {
+    email: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_email", (q) => q.eq("email", args.email))
+      .first();
+
+    if (!user) {
+      throw new Error(`User with email ${args.email} not found!`);
+    }
+
+    await ctx.db.patch(user._id, {
+      role: "admin",
+      participantId: "C2CADMIN-" + Math.floor(Math.random() * 1000).toString().padStart(3, "0")
+    });
+
+    console.log(`Successfully elevated user ${user.email || user.name} to Admin!`);
+    return `Success! User ${user.email || user.name} is now an Admin. Refresh your browser!`;
   },
 });

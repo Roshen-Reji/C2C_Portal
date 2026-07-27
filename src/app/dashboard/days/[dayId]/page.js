@@ -75,6 +75,7 @@ export default function DayViewerPage() {
   const progress = useQuery(api.content.getDayProgress, { dayId });
   const submission = useQuery(api.submissions.getSubmission, { dayId });
   const descriptiveSubmission = useQuery(api.submissions.getDescriptiveSubmission, { dayId });
+  const nextIncompleteDayId = useQuery(api.content.getNextIncompleteDay, { dayId });
   
   const submitTask = useMutation(api.submissions.submitTask);
   const submitDayFeedback = useMutation(api.content.submitDayFeedback);
@@ -122,7 +123,7 @@ export default function DayViewerPage() {
 
 
 
-  if (day === undefined || quiz === undefined || submission === undefined) return (
+  if (day === undefined || quiz === undefined || submission === undefined || nextIncompleteDayId === undefined) return (
     <div className="flex items-center justify-center min-h-[50vh]">
       <p className="font-mono text-[10px] tracking-widest text-black/25 dark:text-white/25 uppercase animate-pulse">LOADING_NODE...</p>
     </div>
@@ -175,9 +176,22 @@ export default function DayViewerPage() {
           <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-3">
             NODE_{String(day.order || 0).padStart(2, "0")} // ACTIVE
           </p>
-          <h1 className="text-4xl font-display font-black tracking-tighter uppercase text-black dark:text-white leading-none">
-            {day.title}.
-          </h1>
+          <div className="flex items-center gap-4">
+            <h1 className="text-4xl font-display font-black tracking-tighter uppercase text-black dark:text-white leading-none">
+              {day.title}.
+            </h1>
+            {nextIncompleteDayId && (
+              <Link
+                href={`/dashboard/days/${nextIncompleteDayId}`}
+                title="Next Incomplete Day"
+                className="flex items-center justify-center w-10 h-10 rounded-full bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-black dark:text-white animate-pulse hover:animate-none group"
+              >
+                <svg className="w-5 h-5 group-hover:translate-x-0.5 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12h14M12 5l7 7-7 7" />
+                </svg>
+              </Link>
+            )}
+          </div>
         </div>
         
         <div className="flex gap-2">

@@ -241,6 +241,9 @@ function WeekDays({ weekId, isWeekLocked, skipFetch }) {
               </span>
               <div>
                 <div className="flex items-center gap-3 font-mono text-base font-bold text-black/70 dark:text-white/70 group-hover:text-black dark:group-hover:text-white transition-colors uppercase tracking-wider mb-1">
+                  {!isLocked && (
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${day.isCompleted ? "bg-green-500" : "bg-red-500"}`}></span>
+                  )}
                   {day.title}
                   {isLocked && (
                     <svg className="w-3.5 h-3.5 text-black/30 dark:text-white/30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
