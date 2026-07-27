@@ -244,6 +244,10 @@ export default function SubmissionsPage() {
                     <span className="font-mono text-[9px] text-black/40 dark:text-white/40 uppercase tracking-widest block mt-1">
                       {sub.submittedAt ? new Date(sub.submittedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : "N/A"}
                     </span>
+                    <div className="mt-1 flex flex-col">
+                      <span className="font-mono text-[9px] text-black/50 dark:text-white/50 uppercase">{sub.studentDepartment}</span>
+                      <span className="font-mono text-[8px] text-black/40 dark:text-white/40 uppercase">{sub.studentYear}</span>
+                    </div>
                   </td>
                   <td className="px-5 py-4 whitespace-normal max-w-[250px] lg:max-w-[300px]">
                     <span className="font-mono text-[10px] text-black/40 dark:text-white/40 uppercase tracking-widest block mb-0.5">{sub.weekTitle || "Unknown Week"}</span>
@@ -457,6 +461,10 @@ export default function SubmissionsPage() {
                   <span className="font-mono text-[9px] text-black/40 dark:text-white/40 uppercase tracking-widest block mt-1">
                     {sub.submittedAt ? new Date(sub.submittedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : "N/A"}
                   </span>
+                  <div className="mt-1 flex flex-col">
+                    <span className="font-mono text-[9px] text-black/50 dark:text-white/50 uppercase">{sub.studentDepartment}</span>
+                    <span className="font-mono text-[8px] text-black/40 dark:text-white/40 uppercase">{sub.studentYear}</span>
+                  </div>
                 </div>
                 <span className={`inline-block whitespace-nowrap font-mono text-[8px] uppercase tracking-widest px-2 py-1 border rounded-full ${statusColor(sub.status)}`}>
                   {sub.status || "PENDING"}

@@ -250,11 +250,23 @@ export const getLeaderboard = query({
 });
 
 export const updateProfile = mutation({
-  args: { name: v.string() },
+  args: { 
+    name: v.optional(v.string()),
+    department: v.optional(v.string()),
+    year: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const userId = await auth.getUserId(ctx);
     if (!userId) throw new Error("Unauthorized");
-    await ctx.db.patch(userId, { name: args.name });
+    
+    const updates: any = {};
+    if (args.name !== undefined) updates.name = args.name;
+    if (args.department !== undefined) updates.department = args.department;
+    if (args.year !== undefined) updates.year = args.year;
+    
+    if (Object.keys(updates).length > 0) {
+      await ctx.db.patch(userId, updates);
+    }
   },
 });
 
@@ -785,6 +797,8 @@ export const getBootcampCompletionReport = query({
         name: student.name || "Unknown Student",
         email: student.email || "N/A",
         participantId: student.participantId || "N/A",
+        department: student.department || "—",
+        year: student.year || "—",
         totalPoints: student.totalPoints || 0,
         assignedVolunteerId: student.assignedVolunteerId,
         assignedVolunteerName: student.assignedVolunteerId

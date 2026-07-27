@@ -574,6 +574,10 @@ export default function CompletionPage() {
                     <p className="font-mono text-xs font-bold uppercase text-black dark:text-white break-words">{student.name}</p>
                     <p className="font-mono text-[11px] text-black/40 dark:text-white/40 mt-0.5 break-all">{student.email}</p>
                     <span className="inline-block font-mono text-[9px] text-black/30 dark:text-white/30 uppercase tracking-widest mt-1">ID: {student.participantId}</span>
+                    <div className="mt-1 flex flex-col">
+                      <span className="font-mono text-[9px] text-black/50 dark:text-white/50 uppercase">{student.department}</span>
+                      <span className="font-mono text-[8px] text-black/40 dark:text-white/40 uppercase">{student.year}</span>
+                    </div>
                   </td>
 
                   {/* Assigned Volunteer */}

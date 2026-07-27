@@ -305,6 +305,9 @@ export default function VolunteersPage() {
                         <div>
                           <p className="font-mono text-xs font-bold text-black dark:text-white uppercase truncate max-w-[150px]">{student.name || student.email}</p>
                           <p className="font-mono text-[9px] text-black/40 dark:text-white/40 uppercase mt-0.5">{student.participantId || "NO_ID"}</p>
+                          <p className="font-mono text-[8px] text-black/50 dark:text-white/50 uppercase mt-0.5">
+                            {student.department ? `${student.department} ${student.year ? `(${student.year})` : ""}` : "—"}
+                          </p>
                           {isAssignedToOther && !isSelected && (
                             <p className="font-mono text-[8px] text-orange-500 uppercase mt-1">ASSIGNED_ELSEWHERE</p>
                           )}

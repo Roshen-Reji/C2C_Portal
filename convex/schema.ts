@@ -21,6 +21,8 @@ export default defineSchema({
     lastActiveDate: v.optional(v.string()),
     totalPoints: v.optional(v.number()),
     assignedVolunteerId: v.optional(v.id("users")),
+    department: v.optional(v.string()),
+    year: v.optional(v.string()),
   }).index("by_email", ["email"]).index("by_participantId", ["participantId"]).index("by_assignedVolunteerId", ["assignedVolunteerId"]),
 
   weeks: defineTable({
@@ -57,6 +59,8 @@ export default defineSchema({
     taskDescription: v.optional(v.string()),
     taskRequirements: v.optional(v.array(v.string())),
     descriptiveQuestions: v.optional(v.array(v.string())),
+    targetDepartments: v.optional(v.array(v.string())),
+    targetYears: v.optional(v.array(v.string())),
     deleted: v.boolean(),
   }).index("by_weekId", ["weekId"]).index("by_order", ["order"]),
 
