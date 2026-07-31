@@ -40,11 +40,12 @@ export const getDays = query({
       const user = await ctx.db.get(userId);
       if (user && (!user.role || user.role === "student")) {
         const effectiveDepartment = user.viewingDepartment || user.department;
+        const effectiveYear = user.viewingYear || user.year;
         days = days.filter((day) => {
-          const depMatch = !day.targetDepartments || day.targetDepartments.length === 0 || 
+          const depMatch = effectiveDepartment === "ALL" || !day.targetDepartments || day.targetDepartments.length === 0 || 
                            (effectiveDepartment && day.targetDepartments.includes(effectiveDepartment));
-          const yearMatch = !day.targetYears || day.targetYears.length === 0 || 
-                            (user.year && day.targetYears.includes(user.year));
+          const yearMatch = effectiveYear === "ALL" || !day.targetYears || day.targetYears.length === 0 || 
+                            (effectiveYear && day.targetYears.includes(effectiveYear));
           return depMatch && yearMatch;
         });
       }
@@ -94,11 +95,12 @@ export const getNextIncompleteDay = query({
     const user = await ctx.db.get(userId);
     if (user && (!user.role || user.role === "student")) {
       const effectiveDepartment = user.viewingDepartment || user.department;
+      const effectiveYear = user.viewingYear || user.year;
       days = days.filter((day) => {
-        const depMatch = !day.targetDepartments || day.targetDepartments.length === 0 || 
+        const depMatch = effectiveDepartment === "ALL" || !day.targetDepartments || day.targetDepartments.length === 0 || 
                          (effectiveDepartment && day.targetDepartments.includes(effectiveDepartment));
-        const yearMatch = !day.targetYears || day.targetYears.length === 0 || 
-                          (user.year && day.targetYears.includes(user.year));
+        const yearMatch = effectiveYear === "ALL" || !day.targetYears || day.targetYears.length === 0 || 
+                          (effectiveYear && day.targetYears.includes(effectiveYear));
         return depMatch && yearMatch;
       });
     }
@@ -295,6 +297,30 @@ export const upsertQuiz = mutation({
 
     if (existing) {
       await ctx.db.patch(existing._id, quizData);
+      
+      const allProgress = await ctx.db.query("userProgress").collect();
+      const relevantProgress = allProgress.filter(p => p.dayId === args.dayId && (p.quizCompleted || p.quizState || (p.completedSections ?? []).length > 0));
+      
+      for (const p of relevantProgress) {
+        if (p.quizScore && p.quizScore > 0) {
+          const user = await ctx.db.get(p.userId);
+          if (user) {
+            await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - p.quizScore) });
+          }
+        }
+        await ctx.db.patch(p._id, {
+          quizCompleted: false,
+          quizScore: undefined,
+          quizTotal: undefined,
+          quizAnswers: undefined,
+          quizState: undefined,
+          completedSections: [],
+        });
+        const attempt = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", p._id)).first();
+        if (attempt) {
+          await ctx.db.delete(attempt._id);
+        }
+      }
     } else {
       await ctx.db.insert("quizzes", { dayId: args.dayId, ...quizData });
     }

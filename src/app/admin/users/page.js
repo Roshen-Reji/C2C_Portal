@@ -98,6 +98,16 @@ export default function UsersPage() {
     }
   };
 
+  const handleYearChange = async (userId, newYear) => {
+    try {
+      await adminUpdateDepartment({ targetUserId: userId, year: newYear === "" ? undefined : newYear });
+      setSuccessUserId(userId);
+      setTimeout(() => setSuccessUserId(null), 2000);
+    } catch (e) {
+      alert("Failed to update year.");
+    }
+  };
+
   const handleDeleteUser = (userId) => {
     const userToDelete = users.find(u => u._id === userId);
     setDeletingUser(userToDelete);
@@ -246,7 +256,17 @@ export default function UsersPage() {
                         <option value="EC">EC</option>
                         <option value="EEE">EEE</option>
                       </select>
-                      <span className="font-mono text-[10px] text-black/40 dark:text-white/40">{u.year || "—"}</span>
+                      <select
+                        value={u.year || ""}
+                        onChange={(e) => handleYearChange(u._id, e.target.value)}
+                        className="font-mono text-[10px] text-black/40 dark:text-white/40 bg-transparent border-none outline-none appearance-none cursor-pointer p-0 -ml-1 focus:ring-0 mt-0.5"
+                      >
+                        <option value="">— (No Year)</option>
+                        <option value="1st Year">1st Year</option>
+                        <option value="2nd Year">2nd Year</option>
+                        <option value="3rd Year">3rd Year</option>
+                        <option value="4th Year">4th Year</option>
+                      </select>
                     </div>
                   </td>
                   <td className="px-5 py-4">
@@ -362,7 +382,17 @@ export default function UsersPage() {
                       <option value="EC">EC</option>
                       <option value="EEE">EEE</option>
                     </select>
-                    <span className="font-mono text-[10px] text-black/40 dark:text-white/40">{u.year || "—"}</span>
+                    <select
+                      value={u.year || ""}
+                      onChange={(e) => handleYearChange(u._id, e.target.value)}
+                      className="font-mono text-[10px] text-black/40 dark:text-white/40 bg-transparent border-b border-black/10 dark:border-white/10 rounded-none px-0 py-0.5 outline-none appearance-none cursor-pointer mt-1"
+                    >
+                      <option value="">— (No Year)</option>
+                      <option value="1st Year">1st Year</option>
+                      <option value="2nd Year">2nd Year</option>
+                      <option value="3rd Year">3rd Year</option>
+                      <option value="4th Year">4th Year</option>
+                    </select>
                   </div>
                 </div>
               </div>

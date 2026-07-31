@@ -24,6 +24,7 @@ export default defineSchema({
     department: v.optional(v.string()),
     viewingDepartment: v.optional(v.string()),
     year: v.optional(v.string()),
+    viewingYear: v.optional(v.string()),
   }).index("by_email", ["email"]).index("by_participantId", ["participantId"]).index("by_assignedVolunteerId", ["assignedVolunteerId"]),
 
   weeks: defineTable({

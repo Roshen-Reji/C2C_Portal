@@ -191,13 +191,13 @@ export const submitTask = mutation({
 
     const now = Date.now();
 
-    // Enforce lock (lateDeadlineAt)
-    if (day.lateDeadlineAt && now > day.lateDeadlineAt) {
-      throw new Error("SUBMISSIONS_PERMANENTLY_LOCKED");
-    }
-
-    if (day.deadlineAt && now > day.deadlineAt && !day.lateDeadlineAt) {
-      throw new Error("SUBMISSION_DEADLINE_PASSED");
+    // Enforce lock
+    if (day.deadlineAt && now > day.deadlineAt) {
+      if (!day.lateDeadlineAt) {
+        throw new Error("SUBMISSION_DEADLINE_PASSED");
+      } else if (now > day.lateDeadlineAt) {
+        throw new Error("SUBMISSIONS_PERMANENTLY_LOCKED");
+      }
     }
 
     // Determine if late (past proper submission deadline)

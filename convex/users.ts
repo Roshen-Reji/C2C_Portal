@@ -264,7 +264,7 @@ export const updateProfile = mutation({
     const updates: any = {};
     if (args.name !== undefined) updates.name = args.name;
     if (args.department !== undefined && !user.department) updates.department = args.department;
-    if (args.year !== undefined) updates.year = args.year;
+    if (args.year !== undefined && !user.year) updates.year = args.year;
     
     if (Object.keys(updates).length > 0) {
       await ctx.db.patch(userId, updates);
@@ -272,12 +272,30 @@ export const updateProfile = mutation({
   },
 });
 
+export const setViewingMode = mutation({
+  args: { 
+    department: v.optional(v.union(v.string(), v.null())), 
+    year: v.optional(v.union(v.string(), v.null())) 
+  },
+  handler: async (ctx, args) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) throw new Error("Unauthorized");
+    const updates: any = {};
+    if (args.department !== undefined) updates.viewingDepartment = args.department === null ? undefined : args.department;
+    if (args.year !== undefined) updates.viewingYear = args.year === null ? undefined : args.year;
+    await ctx.db.patch(userId, updates);
+  }
+});
+
+// Deprecated: kept for backward compatibility with clients that haven't refreshed
 export const setViewingDepartment = mutation({
   args: { department: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const userId = await auth.getUserId(ctx);
     if (!userId) throw new Error("Unauthorized");
-    await ctx.db.patch(userId, { viewingDepartment: args.department });
+    const updates: any = {};
+    if (args.department !== undefined) updates.viewingDepartment = args.department;
+    await ctx.db.patch(userId, updates);
   }
 });
 
@@ -570,15 +588,15 @@ export const getUserPointsBreakdown = query({
   args: { targetUserId: v.id("users") },
   handler: async (ctx, args) => {
     const userId = await auth.getUserId(ctx);
-    if (!userId) throw new Error("Unauthorized");
+    if (!userId) return null;
     
     const caller = await ctx.db.get(userId);
     if (caller?.role !== "admin" && caller?.role !== "volunteer" && userId !== args.targetUserId) {
-      throw new Error("Unauthorized");
+      return null;
     }
 
     const targetUser = await ctx.db.get(args.targetUserId);
-    if (!targetUser) throw new Error("User not found");
+    if (!targetUser) return null;
 
     const allDays = await ctx.db.query("days").collect();
     const activeDays = allDays.filter((d) => !d.deleted);

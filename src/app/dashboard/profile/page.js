@@ -31,13 +31,14 @@ function ProfileContent() {
   const staffStats = useQuery(api.users.getStaffProfileStats);
   const updateProfile = useMutation(api.users.updateProfile);
   const updatePassword = useAction(api.password.updatePassword);
-  const setViewingDepartment = useMutation(api.users.setViewingDepartment);
+  const setViewingMode = useMutation(api.users.setViewingMode);
 
   const [name, setName] = useState("");
   const [department, setDepartment] = useState("");
   const [year, setYear] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [viewingDepartmentInput, setViewingDepartmentInput] = useState("");
+  const [viewingYearInput, setViewingYearInput] = useState("");
   const [isSettingViewingMode, setIsSettingViewingMode] = useState(false);
 
   // Password Reset States
@@ -51,6 +52,7 @@ function ProfileContent() {
       if (user.department) setDepartment(user.department);
       if (user.year) setYear(user.year);
       if (user.viewingDepartment) setViewingDepartmentInput(user.viewingDepartment);
+      if (user.viewingYear) setViewingYearInput(user.viewingYear);
     }
   }, [user]);
 
@@ -212,17 +214,24 @@ function ProfileContent() {
                     </div>
                     <div>
                       <label className="block text-[10px] font-mono tracking-widest uppercase text-black/50 dark:text-white/50 mb-2">Year</label>
-                      <select
-                        value={year}
-                        onChange={e => setYear(e.target.value)}
-                        className="w-full bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-4 py-2.5 text-sm focus:border-black/30 dark:focus:border-white/30 outline-none appearance-none"
-                      >
-                        <option value="" disabled className="dark:bg-[#111]">Select Year</option>
-                        <option value="1st Year" className="dark:bg-[#111]">1st Year</option>
-                        <option value="2nd Year" className="dark:bg-[#111]">2nd Year</option>
-                        <option value="3rd Year" className="dark:bg-[#111]">3rd Year</option>
-                        <option value="4th Year" className="dark:bg-[#111]">4th Year</option>
-                      </select>
+                      {user?.year ? (
+                        <div className="w-full bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-lg px-4 py-2.5 text-sm text-black/50 dark:text-white/50 flex justify-between items-center cursor-not-allowed">
+                          <span>{year}</span>
+                          <span className="font-mono text-[8px] tracking-widest uppercase border border-black/10 dark:border-white/10 px-1.5 py-0.5 rounded">Permanent</span>
+                        </div>
+                      ) : (
+                        <select
+                          value={year}
+                          onChange={e => setYear(e.target.value)}
+                          className="w-full bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-4 py-2.5 text-sm focus:border-black/30 dark:focus:border-white/30 outline-none appearance-none"
+                        >
+                          <option value="" disabled className="dark:bg-[#111]">Select Year</option>
+                          <option value="1st Year" className="dark:bg-[#111]">1st Year</option>
+                          <option value="2nd Year" className="dark:bg-[#111]">2nd Year</option>
+                          <option value="3rd Year" className="dark:bg-[#111]">3rd Year</option>
+                          <option value="4th Year" className="dark:bg-[#111]">4th Year</option>
+                        </select>
+                      )}
                     </div>
                   </>
                 )}
@@ -240,12 +249,12 @@ function ProfileContent() {
             </form>
           </div>
 
-          {/* Browse Other Departments (Students Only) */}
-          {isStudent && user?.department && (
+          {/* Browse Mode (Students Only) */}
+          {isStudent && user?.department && user?.year && (
             <div className="border border-black/10 dark:border-white/10 rounded-2xl p-6 relative overflow-hidden">
               <div className="absolute top-0 right-0 p-4">
                 <span className="font-mono text-[8px] tracking-widest uppercase border border-blue-200 dark:border-blue-800/30 bg-blue-50 dark:bg-blue-900/10 text-blue-600 dark:text-blue-400 px-2 py-1 rounded">
-                  {user.viewingDepartment && user.viewingDepartment !== user.department ? "ACTIVE" : "INACTIVE"}
+                  {(user.viewingDepartment && user.viewingDepartment !== user.department) || (user.viewingYear && user.viewingYear !== user.year) ? "ACTIVE" : "INACTIVE"}
                 </span>
               </div>
               <h3 className="font-bold flex items-center gap-2 mb-2 text-sm">
@@ -253,37 +262,78 @@ function ProfileContent() {
                 Browse Mode
               </h3>
               <p className="text-xs text-black/50 dark:text-white/50 mb-6 max-w-sm">
-                Explore content from other departments. While browsing, you will not earn any points.
+                Explore content from other departments and years. While browsing, you will not earn any points.
               </p>
               
-              <div className="flex flex-col sm:flex-row gap-4 max-w-sm">
-                <select
-                  value={viewingDepartmentInput}
-                  onChange={e => setViewingDepartmentInput(e.target.value)}
-                  className="flex-1 bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-4 py-2.5 text-sm focus:border-black/30 dark:focus:border-white/30 outline-none appearance-none"
-                >
-                  <option value="" className="dark:bg-[#111]">Home ({user.department})</option>
-                  {["CSE", "EC", "EEE"].filter(d => d !== user.department).map(d => (
-                    <option key={d} value={d} className="dark:bg-[#111]">{d}</option>
-                  ))}
-                </select>
-                <button
-                  onClick={async () => {
-                    setIsSettingViewingMode(true);
-                    try {
-                      await setViewingDepartment({ department: viewingDepartmentInput === "" ? undefined : viewingDepartmentInput });
-                    } catch (e) {
-                      console.error(e);
-                      alert("Failed to update browse mode.");
-                    } finally {
-                      setIsSettingViewingMode(false);
-                    }
-                  }}
-                  disabled={isSettingViewingMode || viewingDepartmentInput === (user.viewingDepartment || "")}
-                  className="bg-black/5 dark:bg-white/5 text-black dark:text-white px-4 py-2.5 rounded-lg font-mono text-[10px] uppercase tracking-wider hover:bg-black/10 dark:hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-                >
-                  {isSettingViewingMode ? "APPLYING..." : "APPLY"}
-                </button>
+              <div className="flex flex-col gap-4 max-w-sm">
+                <div className="flex gap-4">
+                  <select
+                    value={viewingDepartmentInput}
+                    onChange={e => setViewingDepartmentInput(e.target.value)}
+                    className="flex-1 bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-4 py-2.5 text-sm focus:border-black/30 dark:focus:border-white/30 outline-none appearance-none"
+                  >
+                    <option value="" className="dark:bg-[#111]">Home ({user.department})</option>
+                    <option value="ALL" className="dark:bg-[#111]">All Departments</option>
+                    {["CSE", "EC", "EEE"].filter(d => d !== user.department).map(d => (
+                      <option key={d} value={d} className="dark:bg-[#111]">{d}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={viewingYearInput}
+                    onChange={e => setViewingYearInput(e.target.value)}
+                    className="flex-1 bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-4 py-2.5 text-sm focus:border-black/30 dark:focus:border-white/30 outline-none appearance-none"
+                  >
+                    <option value="" className="dark:bg-[#111]">Home ({user.year})</option>
+                    <option value="ALL" className="dark:bg-[#111]">All Years</option>
+                    {["1st Year", "2nd Year", "3rd Year", "4th Year"].filter(y => y !== user.year).map(y => (
+                      <option key={y} value={y} className="dark:bg-[#111]">{y}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex gap-2 w-full">
+                  <button
+                    onClick={async () => {
+                      setIsSettingViewingMode(true);
+                      try {
+                        await setViewingMode({ 
+                          department: viewingDepartmentInput === "" ? null : viewingDepartmentInput,
+                          year: viewingYearInput === "" ? null : viewingYearInput
+                        });
+                      } catch (e) {
+                        console.error(e);
+                        alert("Failed to update browse mode.");
+                      } finally {
+                        setIsSettingViewingMode(false);
+                      }
+                    }}
+                    disabled={isSettingViewingMode || (viewingDepartmentInput === (user.viewingDepartment || "") && viewingYearInput === (user.viewingYear || ""))}
+                    className="flex-1 bg-black/5 dark:bg-white/5 text-black dark:text-white px-4 py-2.5 rounded-lg font-mono text-[10px] uppercase tracking-wider hover:bg-black/10 dark:hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                  >
+                    {isSettingViewingMode ? "APPLYING..." : "APPLY"}
+                  </button>
+                  
+                  {((user.viewingDepartment && user.viewingDepartment !== user.department) || (user.viewingYear && user.viewingYear !== user.year)) && (
+                    <button
+                      onClick={async () => {
+                        setIsSettingViewingMode(true);
+                        try {
+                          await setViewingMode({ department: null, year: null });
+                          setViewingDepartmentInput("");
+                          setViewingYearInput("");
+                        } catch (e) {
+                          console.error(e);
+                          alert("Failed to exit browse mode.");
+                        } finally {
+                          setIsSettingViewingMode(false);
+                        }
+                      }}
+                      disabled={isSettingViewingMode}
+                      className="bg-red-500/10 text-red-600 dark:text-red-400 px-4 py-2.5 rounded-lg font-mono text-[10px] uppercase tracking-wider hover:bg-red-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                    >
+                      EXIT
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}

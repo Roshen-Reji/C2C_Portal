@@ -138,9 +138,11 @@ export default function DayViewerPage() {
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const isLockedBefore = day.unlockAt && now < day.unlockAt;
-  const isLockedAfter = (day.lateDeadlineAt && now > day.lateDeadlineAt) || (day.deadlineAt && now > day.deadlineAt && !day.lateDeadlineAt);
+  const isLockedAfter = day.deadlineAt && now > day.deadlineAt && (!day.lateDeadlineAt || now > day.lateDeadlineAt);
   const isLateGrace = day.deadlineAt && day.lateDeadlineAt && now > day.deadlineAt && now <= day.lateDeadlineAt;
-  const isBrowsing = user?.viewingDepartment && user.viewingDepartment !== user.department;
+  const isBrowsing = 
+    (user?.viewingDepartment && user.viewingDepartment !== user.department) || 
+    (user?.viewingYear && user.viewingYear !== user.year);
   
   const videoId = getYouTubeId(day.videoUrl);
   
