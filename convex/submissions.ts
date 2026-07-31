@@ -34,8 +34,10 @@ async function checkReviewer(ctx: any) {
 export const listSubmissions = query({
   args: {},
   handler: async (ctx) => {
-    const userId = await checkReviewer(ctx);
+    const userId = await auth.getUserId(ctx);
+    if (!userId) return [];
     const user = await ctx.db.get(userId);
+    if (user?.role !== "admin" && user?.role !== "volunteer") return [];
     
     let submissions = [];
     const userMap = new Map();
@@ -373,8 +375,10 @@ export const submitDescriptiveAnswers = mutation({
 export const getDescriptiveSubmissions = query({
   args: {},
   handler: async (ctx) => {
-    const userId = await checkReviewer(ctx);
+    const userId = await auth.getUserId(ctx);
+    if (!userId) return [];
     const user = await ctx.db.get(userId);
+    if (user?.role !== "admin" && user?.role !== "volunteer") return [];
     
     let submissions = [];
     const userMap = new Map();
