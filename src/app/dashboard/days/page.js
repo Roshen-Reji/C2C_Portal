@@ -130,8 +130,16 @@ export default function RoadmapPage() {
           </h1>
           <p className="text-black/40 dark:text-white/40 mt-2 font-mono text-xs tracking-wider uppercase">
             {weeks.length} WEEK_CLUSTERS LOADED // SEQUENTIAL_MODE
-            {!needsProfileSetup && user?.department && ` // TARGET: ${user.department}`}
+            {!needsProfileSetup && (user?.viewingDepartment && user.viewingDepartment !== user.department ? ` // TARGET: ${user.viewingDepartment} (BROWSING)` : (user?.department ? ` // TARGET: ${user.department}` : ""))}
           </p>
+          {user?.viewingDepartment && user?.viewingDepartment !== user?.department && (
+            <div className="mt-4 p-3 rounded-lg border border-blue-500/30 bg-blue-500/10 flex items-center gap-3 w-fit">
+              <svg className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" viewBox="0 0 24 24" fill="none"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /><path d="M2 12c0 0 3-7 10-7s10 7 10 7-3 7-10 7-10-7-10-7z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              <div>
+                <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">Browsing Mode Active</p>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Timeline */}

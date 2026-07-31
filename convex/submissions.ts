@@ -196,13 +196,20 @@ export const submitTask = mutation({
       throw new Error("SUBMISSIONS_PERMANENTLY_LOCKED");
     }
 
+    if (day.deadlineAt && now > day.deadlineAt && !day.lateDeadlineAt) {
+      throw new Error("SUBMISSION_DEADLINE_PASSED");
+    }
+
     // Determine if late (past proper submission deadline)
     const isLate = day.deadlineAt && now > day.deadlineAt ? true : false;
     const hasTask = !!day.taskDescription;
     
+    const currentUser = await ctx.db.get(userId);
+    const isBrowsing = day.targetDepartments && day.targetDepartments.length > 0 && currentUser?.department && !day.targetDepartments.includes(currentUser.department);
+    
     // Auto-approve if there is no task required
     const initialStatus = hasTask ? "Pending Review" : "Approved";
-    const pointsAwarded = !hasTask;
+    const pointsAwarded = (!hasTask) && !isBrowsing;
 
     const existing = await ctx.db
       .query("submissions")

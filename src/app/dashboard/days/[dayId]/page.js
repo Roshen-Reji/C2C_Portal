@@ -107,7 +107,8 @@ export default function DayViewerPage() {
       await submitTask({ dayId, link: hasTask ? link.trim() : undefined });
       setShowFeedback(false);
     } catch (err) {
-      setSubmitError(err.message || "Failed to submit. Please try again.");
+      const msg = err.message || "";
+      setSubmitError(msg.includes("SUBMISSION_DEADLINE_PASSED") ? "The submission deadline has passed." : msg || "Failed to submit. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -137,7 +138,7 @@ export default function DayViewerPage() {
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   const isLockedBefore = day.unlockAt && now < day.unlockAt;
-  const isLockedAfter = day.lateDeadlineAt && now > day.lateDeadlineAt;
+  const isLockedAfter = (day.lateDeadlineAt && now > day.lateDeadlineAt) || (day.deadlineAt && now > day.deadlineAt && !day.lateDeadlineAt);
   const isLateGrace = day.deadlineAt && day.lateDeadlineAt && now > day.deadlineAt && now <= day.lateDeadlineAt;
   
   const videoId = getYouTubeId(day.videoUrl);
@@ -170,6 +171,16 @@ export default function DayViewerPage() {
         </svg>
         BACK_TO_ROADMAP
       </Link>
+
+      {user?.viewingDepartment && user?.viewingDepartment !== user?.department && (
+        <div className="mb-8 p-4 rounded-xl border border-blue-500/30 bg-blue-500/10 flex items-center gap-3">
+          <svg className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0" viewBox="0 0 24 24" fill="none"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /><path d="M2 12c0 0 3-7 10-7s10 7 10 7-3 7-10 7-10-7-10-7z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <div>
+            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">Browsing Mode Active</p>
+            <p className="font-mono text-[9px] text-blue-600/80 dark:text-blue-400/80 mt-0.5">Points will not be awarded for this department's content.</p>
+          </div>
+        </div>
+      )}
 
       <div className="border-b border-black/[0.06] dark:border-white/[0.06] pb-8 mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>

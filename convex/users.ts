@@ -258,16 +258,43 @@ export const updateProfile = mutation({
   handler: async (ctx, args) => {
     const userId = await auth.getUserId(ctx);
     if (!userId) throw new Error("Unauthorized");
+    const user = await ctx.db.get(userId);
+    if (!user) throw new Error("User not found");
     
     const updates: any = {};
     if (args.name !== undefined) updates.name = args.name;
-    if (args.department !== undefined) updates.department = args.department;
+    if (args.department !== undefined && !user.department) updates.department = args.department;
     if (args.year !== undefined) updates.year = args.year;
     
     if (Object.keys(updates).length > 0) {
       await ctx.db.patch(userId, updates);
     }
   },
+});
+
+export const setViewingDepartment = mutation({
+  args: { department: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) throw new Error("Unauthorized");
+    await ctx.db.patch(userId, { viewingDepartment: args.department });
+  }
+});
+
+export const adminUpdateDepartment = mutation({
+  args: { targetUserId: v.id("users"), department: v.optional(v.string()), year: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) throw new Error("Unauthorized");
+    const admin = await ctx.db.get(userId);
+    if (admin?.role !== "admin") throw new Error("Requires admin role");
+    
+    const updates: any = {};
+    if (args.department !== undefined) updates.department = args.department;
+    if (args.year !== undefined) updates.year = args.year;
+    
+    await ctx.db.patch(args.targetUserId, updates);
+  }
 });
 
 export const getRecentActivity = query({

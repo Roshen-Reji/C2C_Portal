@@ -22,6 +22,7 @@ export default defineSchema({
     totalPoints: v.optional(v.number()),
     assignedVolunteerId: v.optional(v.id("users")),
     department: v.optional(v.string()),
+    viewingDepartment: v.optional(v.string()),
     year: v.optional(v.string()),
   }).index("by_email", ["email"]).index("by_participantId", ["participantId"]).index("by_assignedVolunteerId", ["assignedVolunteerId"]),
 

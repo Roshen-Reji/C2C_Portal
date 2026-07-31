@@ -31,11 +31,14 @@ function ProfileContent() {
   const staffStats = useQuery(api.users.getStaffProfileStats);
   const updateProfile = useMutation(api.users.updateProfile);
   const updatePassword = useAction(api.password.updatePassword);
+  const setViewingDepartment = useMutation(api.users.setViewingDepartment);
 
-    const [name, setName] = useState("");
+  const [name, setName] = useState("");
   const [department, setDepartment] = useState("");
   const [year, setYear] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [viewingDepartmentInput, setViewingDepartmentInput] = useState("");
+  const [isSettingViewingMode, setIsSettingViewingMode] = useState(false);
 
   // Password Reset States
   const [passwordFlow, setPasswordFlow] = useState("idle"); // "idle" | "editing" | "submitting"
@@ -47,6 +50,7 @@ function ProfileContent() {
       if (user.name) setName(user.name);
       if (user.department) setDepartment(user.department);
       if (user.year) setYear(user.year);
+      if (user.viewingDepartment) setViewingDepartmentInput(user.viewingDepartment);
     }
   }, [user]);
 
@@ -188,16 +192,23 @@ function ProfileContent() {
                   <>
                     <div>
                       <label className="block text-[10px] font-mono tracking-widest uppercase text-black/50 dark:text-white/50 mb-2">Department</label>
-                      <select
-                        value={department}
-                        onChange={e => setDepartment(e.target.value)}
-                        className="w-full bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-4 py-2.5 text-sm focus:border-black/30 dark:focus:border-white/30 outline-none appearance-none"
-                      >
-                        <option value="" disabled className="dark:bg-[#111]">Select Department</option>
-                        <option value="CSE" className="dark:bg-[#111]">CSE</option>
-                        <option value="EC" className="dark:bg-[#111]">EC</option>
-                        <option value="EEE" className="dark:bg-[#111]">EEE</option>
-                      </select>
+                      {user?.department ? (
+                        <div className="w-full bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/5 rounded-lg px-4 py-2.5 text-sm text-black/50 dark:text-white/50 flex justify-between items-center cursor-not-allowed">
+                          <span>{department}</span>
+                          <span className="font-mono text-[8px] tracking-widest uppercase border border-black/10 dark:border-white/10 px-1.5 py-0.5 rounded">Permanent</span>
+                        </div>
+                      ) : (
+                        <select
+                          value={department}
+                          onChange={e => setDepartment(e.target.value)}
+                          className="w-full bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-4 py-2.5 text-sm focus:border-black/30 dark:focus:border-white/30 outline-none appearance-none"
+                        >
+                          <option value="" disabled className="dark:bg-[#111]">Select Department</option>
+                          <option value="CSE" className="dark:bg-[#111]">CSE</option>
+                          <option value="EC" className="dark:bg-[#111]">EC</option>
+                          <option value="EEE" className="dark:bg-[#111]">EEE</option>
+                        </select>
+                      )}
                     </div>
                     <div>
                       <label className="block text-[10px] font-mono tracking-widest uppercase text-black/50 dark:text-white/50 mb-2">Year</label>
@@ -228,6 +239,54 @@ function ProfileContent() {
               </button>
             </form>
           </div>
+
+          {/* Browse Other Departments (Students Only) */}
+          {isStudent && user?.department && (
+            <div className="border border-black/10 dark:border-white/10 rounded-2xl p-6 relative overflow-hidden">
+              <div className="absolute top-0 right-0 p-4">
+                <span className="font-mono text-[8px] tracking-widest uppercase border border-blue-200 dark:border-blue-800/30 bg-blue-50 dark:bg-blue-900/10 text-blue-600 dark:text-blue-400 px-2 py-1 rounded">
+                  {user.viewingDepartment && user.viewingDepartment !== user.department ? "ACTIVE" : "INACTIVE"}
+                </span>
+              </div>
+              <h3 className="font-bold flex items-center gap-2 mb-2 text-sm">
+                <svg className="w-4 h-4 text-black/50 dark:text-white/50" viewBox="0 0 24 24" fill="none"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /><path d="M2 12c0 0 3-7 10-7s10 7 10 7-3 7-10 7-10-7-10-7z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                Browse Mode
+              </h3>
+              <p className="text-xs text-black/50 dark:text-white/50 mb-6 max-w-sm">
+                Explore content from other departments. While browsing, you will not earn any points.
+              </p>
+              
+              <div className="flex flex-col sm:flex-row gap-4 max-w-sm">
+                <select
+                  value={viewingDepartmentInput}
+                  onChange={e => setViewingDepartmentInput(e.target.value)}
+                  className="flex-1 bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-4 py-2.5 text-sm focus:border-black/30 dark:focus:border-white/30 outline-none appearance-none"
+                >
+                  <option value="" className="dark:bg-[#111]">Home ({user.department})</option>
+                  {["CSE", "EC", "EEE"].filter(d => d !== user.department).map(d => (
+                    <option key={d} value={d} className="dark:bg-[#111]">{d}</option>
+                  ))}
+                </select>
+                <button
+                  onClick={async () => {
+                    setIsSettingViewingMode(true);
+                    try {
+                      await setViewingDepartment({ department: viewingDepartmentInput === "" ? undefined : viewingDepartmentInput });
+                    } catch (e) {
+                      console.error(e);
+                      alert("Failed to update browse mode.");
+                    } finally {
+                      setIsSettingViewingMode(false);
+                    }
+                  }}
+                  disabled={isSettingViewingMode || viewingDepartmentInput === (user.viewingDepartment || "")}
+                  className="bg-black/5 dark:bg-white/5 text-black dark:text-white px-4 py-2.5 rounded-lg font-mono text-[10px] uppercase tracking-wider hover:bg-black/10 dark:hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  {isSettingViewingMode ? "APPLYING..." : "APPLY"}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Security */}
           <div className="border border-black/10 dark:border-white/10 rounded-2xl p-6">
