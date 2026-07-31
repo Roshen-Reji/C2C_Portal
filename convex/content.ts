@@ -467,7 +467,9 @@ export const saveQuizResult = mutation({
     // Only award points the FIRST time they complete the quiz
     if (!existing || !existing.quizCompleted) {
       const user = await ctx.db.get(userId);
-      const isBrowsing = day.targetDepartments && day.targetDepartments.length > 0 && user?.department && !day.targetDepartments.includes(user.department);
+      const isBrowsingDept = day.targetDepartments && day.targetDepartments.length > 0 && user?.department && !day.targetDepartments.includes(user.department);
+      const isBrowsingYear = day.targetYears && day.targetYears.length > 0 && user?.year && !day.targetYears.includes(user.year);
+      const isBrowsing = isBrowsingDept || isBrowsingYear;
       if (user && !isBrowsing) {
         // Award points based on the number of correct answers (score)
         const pointsToAdd = args.score;
@@ -677,7 +679,9 @@ export const submitQuizAnswer = mutation({
       const shouldMarkAttendance = day?.attendanceEnabled === true;
 
       // Award points logic ONLY when fully completed
-      const isBrowsing = day?.targetDepartments && day.targetDepartments.length > 0 && user?.department && !day.targetDepartments.includes(user.department);
+      const isBrowsingDept = day?.targetDepartments && day.targetDepartments.length > 0 && user?.department && !day.targetDepartments.includes(user.department);
+      const isBrowsingYear = day?.targetYears && day.targetYears.length > 0 && user?.year && !day.targetYears.includes(user.year);
+      const isBrowsing = isBrowsingDept || isBrowsingYear;
       if (isFullyCompleted && user && !isBrowsing) {
         await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + newQuizScore });
       }

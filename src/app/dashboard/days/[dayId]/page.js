@@ -175,12 +175,12 @@ export default function DayViewerPage() {
         BACK_TO_ROADMAP
       </Link>
 
-      {user?.viewingDepartment && user?.viewingDepartment !== user?.department && (
+      {isBrowsing && (
         <div className="mb-8 p-4 rounded-xl border border-blue-500/30 bg-blue-500/10 flex items-center gap-3">
           <svg className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0" viewBox="0 0 24 24" fill="none"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /><path d="M2 12c0 0 3-7 10-7s10 7 10 7-3 7-10 7-10-7-10-7z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
           <div>
             <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">Browsing Mode Active</p>
-            <p className="font-mono text-[9px] text-blue-600/80 dark:text-blue-400/80 mt-0.5">Points will not be awarded for this department's content.</p>
+            <p className="font-mono text-[10px] text-blue-800/80 dark:text-blue-300/80 uppercase mt-1">You are currently viewing content for a different department or year.</p>
           </div>
         </div>
       )}
@@ -583,15 +583,16 @@ export default function DayViewerPage() {
                 )}
               </div>
 
+              {isBrowsing && user?.role === "student" && (
+                <div className="p-4 border border-blue-200 bg-blue-50 rounded-xl mb-4">
+                  <p className="font-mono text-xs text-blue-600 font-bold uppercase mb-1">BROWSING_MODE</p>
+                  <p className="font-mono text-[10px] text-blue-600/80 uppercase">You are browsing. You can complete tasks to mark attendance, but no points will be awarded.</p>
+                </div>
+              )}
               {user?.role === "volunteer" || user?.role === "admin" ? (
                 <div className="p-4 border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 rounded-xl">
                   <p className="font-mono text-xs text-black/60 dark:text-white/60 font-bold uppercase mb-1">STAFF_VIEW</p>
                   <p className="font-mono text-[10px] text-black/40 dark:text-white/40 uppercase">Submissions are disabled for staff accounts.</p>
-                </div>
-              ) : isBrowsing ? (
-                <div className="p-4 border border-blue-200 bg-blue-50 rounded-xl">
-                  <p className="font-mono text-xs text-blue-600 font-bold uppercase mb-1">BROWSING_MODE</p>
-                  <p className="font-mono text-[10px] text-blue-600/80 uppercase">Submissions and node completion are disabled while browsing.</p>
                 </div>
               ) : submission && submission.status !== "Needs Revision" && (!hasTask || submission.link) ? (
                   <motion.div

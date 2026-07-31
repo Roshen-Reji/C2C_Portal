@@ -207,7 +207,9 @@ export const submitTask = mutation({
     const hasTask = !!day.taskDescription;
     
     const currentUser = await ctx.db.get(userId);
-    const isBrowsing = day.targetDepartments && day.targetDepartments.length > 0 && currentUser?.department && !day.targetDepartments.includes(currentUser.department);
+    const isBrowsingDept = day.targetDepartments && day.targetDepartments.length > 0 && currentUser?.department && !day.targetDepartments.includes(currentUser.department);
+    const isBrowsingYear = day.targetYears && day.targetYears.length > 0 && currentUser?.year && !day.targetYears.includes(currentUser.year);
+    const isBrowsing = isBrowsingDept || isBrowsingYear;
     
     // Auto-approve if there is no task required
     const initialStatus = hasTask ? "Pending Review" : "Approved";

@@ -19,6 +19,11 @@ export default function RoadmapPage() {
 
   const isStudent = user && (!user.role || user.role === "student");
   const needsProfileSetup = isStudent && (!user.department || !user.year);
+  
+  const isBrowsing = user && (
+    (user.viewingDepartment && user.viewingDepartment !== user.department) || 
+    (user.viewingYear && user.viewingYear !== user.year)
+  );
 
   const handleSaveSetup = async () => {
     if (!selectedDept || !selectedYear) return;
@@ -130,9 +135,9 @@ export default function RoadmapPage() {
           </h1>
           <p className="text-black/40 dark:text-white/40 mt-2 font-mono text-xs tracking-wider uppercase">
             {weeks.length} WEEK_CLUSTERS LOADED // SEQUENTIAL_MODE
-            {!needsProfileSetup && (user?.viewingDepartment && user.viewingDepartment !== user.department ? ` // TARGET: ${user.viewingDepartment} (BROWSING)` : (user?.department ? ` // TARGET: ${user.department}` : ""))}
+            {!needsProfileSetup && (isBrowsing ? ` // TARGET: ${user.viewingDepartment || user.department} ${user.viewingYear || user.year} (BROWSING)` : (user?.department ? ` // TARGET: ${user.department} ${user.year}` : ""))}
           </p>
-          {user?.viewingDepartment && user?.viewingDepartment !== user?.department && (
+          {isBrowsing && (
             <div className="mt-4 p-3 rounded-lg border border-blue-500/30 bg-blue-500/10 flex items-center gap-3 w-fit">
               <svg className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" viewBox="0 0 24 24" fill="none"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /><path d="M2 12c0 0 3-7 10-7s10 7 10 7-3 7-10 7-10-7-10-7z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
               <div>
