@@ -140,6 +140,7 @@ export default function DayViewerPage() {
   const isLockedBefore = day.unlockAt && now < day.unlockAt;
   const isLockedAfter = (day.lateDeadlineAt && now > day.lateDeadlineAt) || (day.deadlineAt && now > day.deadlineAt && !day.lateDeadlineAt);
   const isLateGrace = day.deadlineAt && day.lateDeadlineAt && now > day.deadlineAt && now <= day.lateDeadlineAt;
+  const isBrowsing = user?.viewingDepartment && user.viewingDepartment !== user.department;
   
   const videoId = getYouTubeId(day.videoUrl);
   
@@ -584,6 +585,11 @@ export default function DayViewerPage() {
                 <div className="p-4 border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 rounded-xl">
                   <p className="font-mono text-xs text-black/60 dark:text-white/60 font-bold uppercase mb-1">STAFF_VIEW</p>
                   <p className="font-mono text-[10px] text-black/40 dark:text-white/40 uppercase">Submissions are disabled for staff accounts.</p>
+                </div>
+              ) : isBrowsing ? (
+                <div className="p-4 border border-blue-200 bg-blue-50 rounded-xl">
+                  <p className="font-mono text-xs text-blue-600 font-bold uppercase mb-1">BROWSING_MODE</p>
+                  <p className="font-mono text-[10px] text-blue-600/80 uppercase">Submissions and node completion are disabled while browsing.</p>
                 </div>
               ) : submission && submission.status !== "Needs Revision" && (!hasTask || submission.link) ? (
                   <motion.div
