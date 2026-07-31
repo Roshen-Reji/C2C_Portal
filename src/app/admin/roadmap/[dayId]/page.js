@@ -128,7 +128,7 @@ export default function DayViewerPage() {
   const now = Date.now();
 
   const isLockedBefore = day.unlockAt && now < day.unlockAt;
-  const isLockedAfter = day.lateDeadlineAt && now > day.lateDeadlineAt;
+  const isLockedAfter = day.deadlineAt && now > day.deadlineAt && (!day.lateDeadlineAt || now > day.lateDeadlineAt);
   const isLateGrace = day.deadlineAt && day.lateDeadlineAt && now > day.deadlineAt && now <= day.lateDeadlineAt;
   
   const videoId = getYouTubeId(day.videoUrl);

@@ -33,6 +33,8 @@ export default function ContentPage() {
   const [selectedWeek, setSelectedWeek] = useState(null);
   const [editingDayId, setEditingDayId] = useState(null);
   const [editingWeekId, setEditingWeekId] = useState(null);
+  const [selectedDepartmentFilter, setSelectedDepartmentFilter] = useState("ALL");
+  const [selectedYearFilter, setSelectedYearFilter] = useState("ALL");
   
   const rawDays = useQuery(api.content.getDays, { weekId: selectedWeek === null ? undefined : selectedWeek });
   const days = rawDays || [];
@@ -48,23 +50,6 @@ export default function ContentPage() {
     }
   }, [rawDays]);
 
-  const handleReorderEnd = async () => {
-    const updates = localDays.map((d, idx) => ({ dayId: d._id, order: idx + 1 }));
-    let changed = false;
-    for (const update of updates) {
-      const originalDay = days.find(d => d._id === update.dayId);
-      if (originalDay && originalDay.order !== update.order) {
-        changed = true; break;
-      }
-    }
-    if (changed) {
-      try {
-        await reorderDays({ updates });
-      } catch (err) {
-        alert("Failed to save order: " + err.message);
-      }
-    }
-  };
 
   const handleCreateWeek = async (e) => {
     e.preventDefault();
@@ -80,7 +65,27 @@ export default function ContentPage() {
   const handleCreateDay = async () => {
     if (!selectedWeek) return;
     try {
-      await createDay({ weekId: selectedWeek, title: "New Day", order: days.length + 1 });
+      const isSpecificDept = ["CSE", "EC", "EEE"].includes(selectedDepartmentFilter);
+      const isSpecificYear = ["1st Year", "2nd Year", "3rd Year", "4th Year"].includes(selectedYearFilter);
+      
+      const filteredCount = localDays.filter(day => {
+        if (selectedDepartmentFilter === "GLOBAL" || selectedYearFilter === "GLOBAL") {
+          return (!day.targetDepartments?.length && !day.targetYears?.length);
+        }
+        let matchDept = true;
+        let matchYear = true;
+        if (isSpecificDept) matchDept = day.targetDepartments?.includes(selectedDepartmentFilter);
+        if (isSpecificYear) matchYear = day.targetYears?.includes(selectedYearFilter);
+        return matchDept && matchYear;
+      }).length;
+      
+      await createDay({ 
+        weekId: selectedWeek, 
+        title: "New Day", 
+        order: filteredCount + 1,
+        targetDepartments: isSpecificDept ? [selectedDepartmentFilter] : undefined,
+        targetYears: isSpecificYear ? [selectedYearFilter] : undefined
+      });
     } catch (err) {
       alert("Failed to create day: " + err.message);
     }
@@ -201,7 +206,43 @@ export default function ContentPage() {
         {/* ── DAYS ── */}
         <div>
           <div className="flex items-center justify-between mb-4">
-            <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">DAY_NODES</p>
+            <div className="flex items-center gap-4">
+              <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">DAY_NODES</p>
+              {selectedWeek && !editingDayId && (
+                <div className="flex flex-wrap gap-4">
+                  <div className="flex gap-1 bg-black/5 dark:bg-white/5 p-1 rounded-lg">
+                    {["ALL", "GLOBAL", "CSE", "EC", "EEE"].map(f => (
+                      <button
+                        key={f}
+                        onClick={() => setSelectedDepartmentFilter(f)}
+                        className={`font-mono text-[9px] uppercase px-2.5 py-1 rounded transition-colors ${
+                          selectedDepartmentFilter === f 
+                            ? "bg-black text-white dark:bg-white dark:text-black shadow-sm" 
+                            : "text-black/50 dark:text-white/50 hover:bg-black/10 dark:hover:bg-white/10"
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-1 bg-black/5 dark:bg-white/5 p-1 rounded-lg">
+                    {["ALL", "1st Year", "2nd Year", "3rd Year", "4th Year"].map(f => (
+                      <button
+                        key={f}
+                        onClick={() => setSelectedYearFilter(f)}
+                        className={`font-mono text-[9px] uppercase px-2.5 py-1 rounded transition-colors ${
+                          selectedYearFilter === f 
+                            ? "bg-black text-white dark:bg-white dark:text-black shadow-sm" 
+                            : "text-black/50 dark:text-white/50 hover:bg-black/10 dark:hover:bg-white/10"
+                        }`}
+                      >
+                        {f === "ALL" ? "ALL YEARS" : f}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
             {selectedWeek && !editingDayId && (
               <button
                 onClick={handleCreateDay}
@@ -224,25 +265,38 @@ export default function ContentPage() {
           ) : editingDayId ? (
             <DayEditor dayId={editingDayId} onClose={() => setEditingDayId(null)} />
           ) : (
-            <Reorder.Group axis="y" values={localDays} onReorder={setLocalDays} className="space-y-2">
-              {localDays.map((day, idx) => (
-                <Reorder.Item
+            <div className="space-y-2">
+              {localDays.filter(day => {
+                if (selectedDepartmentFilter === "GLOBAL" || selectedYearFilter === "GLOBAL") {
+                  return (!day.targetDepartments?.length && !day.targetYears?.length);
+                }
+                let matchDept = true;
+                let matchYear = true;
+                if (selectedDepartmentFilter !== "ALL") matchDept = day.targetDepartments?.includes(selectedDepartmentFilter);
+                if (selectedYearFilter !== "ALL") matchYear = day.targetYears?.includes(selectedYearFilter);
+                return matchDept && matchYear;
+              }).map((day, idx) => (
+                <div
                   key={day._id}
-                  value={day}
-                  onDragEnd={handleReorderEnd}
-                  className="p-4 rounded-xl border border-black/[0.06] dark:border-white/[0.06] bg-[#F8F9FA] dark:bg-[#111111] flex justify-between items-center group hover:border-black/20 dark:hover:border-white/20 transition-all cursor-grab active:cursor-grabbing relative bg-white dark:bg-[#0a0a0a]"
+                  className="p-4 rounded-xl border border-black/[0.06] dark:border-white/[0.06] bg-[#F8F9FA] dark:bg-[#111111] flex justify-between items-center group hover:border-black/20 dark:hover:border-white/20 transition-all relative bg-white dark:bg-[#0a0a0a]"
                 >
                   <div className="flex items-center gap-4">
-                    <div className="text-black/20 dark:text-white/20 cursor-grab active:cursor-grabbing">
-                      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none">
-                        <path d="M8 9h8M8 15h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                      </svg>
-                    </div>
                     <div>
                       <p className="font-mono text-[9px] tracking-[0.2em] text-black/30 dark:text-white/30 uppercase mb-0.5">
-                        DAY_{String(idx + 1).padStart(2, "0")}
+                        DAY_{String(day.order).padStart(2, "0")}
                       </p>
                       <p className="font-mono text-sm font-bold text-black dark:text-white uppercase tracking-wider">{day.title}</p>
+                      <div className="flex flex-wrap gap-1.5 mt-1.5">
+                        {(!day.targetDepartments?.length && !day.targetYears?.length) && (
+                          <span className="px-1.5 py-0.5 bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/20 text-[8px] font-mono rounded uppercase tracking-widest">GLOBAL</span>
+                        )}
+                        {day.targetDepartments?.map(d => (
+                          <span key={d} className="px-1.5 py-0.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 text-[8px] font-mono rounded uppercase tracking-widest">{d}</span>
+                        ))}
+                        {day.targetYears?.map(y => (
+                          <span key={y} className="px-1.5 py-0.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-[8px] font-mono rounded uppercase tracking-widest">{y}</span>
+                        ))}
+                      </div>
                     </div>
                   </div>
                   <button
@@ -251,14 +305,14 @@ export default function ContentPage() {
                   >
                     EDIT
                   </button>
-                </Reorder.Item>
+                </div>
               ))}
               {days.length === 0 && (
                 <div className="py-10 text-center border border-dashed border-black/10 dark:border-white/10 rounded-xl">
                   <p className="font-mono text-[10px] tracking-widest text-black/25 dark:text-white/25 uppercase">NO_DAYS // ADD ABOVE</p>
                 </div>
               )}
-            </Reorder.Group>
+            </div>
           )}
         </div>
       </div>

@@ -34,8 +34,10 @@ async function checkReviewer(ctx: any) {
 export const listSubmissions = query({
   args: {},
   handler: async (ctx) => {
-    const userId = await checkReviewer(ctx);
+    const userId = await auth.getUserId(ctx);
+    if (!userId) return [];
     const user = await ctx.db.get(userId);
+    if (user?.role !== "admin" && user?.role !== "volunteer") return [];
     
     let submissions = [];
     const userMap = new Map();
@@ -191,18 +193,27 @@ export const submitTask = mutation({
 
     const now = Date.now();
 
-    // Enforce lock (lateDeadlineAt)
-    if (day.lateDeadlineAt && now > day.lateDeadlineAt) {
-      throw new Error("SUBMISSIONS_PERMANENTLY_LOCKED");
+    // Enforce lock
+    if (day.deadlineAt && now > day.deadlineAt) {
+      if (!day.lateDeadlineAt) {
+        throw new Error("SUBMISSION_DEADLINE_PASSED");
+      } else if (now > day.lateDeadlineAt) {
+        throw new Error("SUBMISSIONS_PERMANENTLY_LOCKED");
+      }
     }
 
     // Determine if late (past proper submission deadline)
     const isLate = day.deadlineAt && now > day.deadlineAt ? true : false;
     const hasTask = !!day.taskDescription;
     
+    const currentUser = await ctx.db.get(userId);
+    const isBrowsingDept = day.targetDepartments && day.targetDepartments.length > 0 && currentUser?.department && !day.targetDepartments.includes(currentUser.department);
+    const isBrowsingYear = day.targetYears && day.targetYears.length > 0 && currentUser?.year && !day.targetYears.includes(currentUser.year);
+    const isBrowsing = isBrowsingDept || isBrowsingYear;
+    
     // Auto-approve if there is no task required
     const initialStatus = hasTask ? "Pending Review" : "Approved";
-    const pointsAwarded = !hasTask;
+    const pointsAwarded = (!hasTask) && !isBrowsing;
 
     const existing = await ctx.db
       .query("submissions")
@@ -366,8 +377,10 @@ export const submitDescriptiveAnswers = mutation({
 export const getDescriptiveSubmissions = query({
   args: {},
   handler: async (ctx) => {
-    const userId = await checkReviewer(ctx);
+    const userId = await auth.getUserId(ctx);
+    if (!userId) return [];
     const user = await ctx.db.get(userId);
+    if (user?.role !== "admin" && user?.role !== "volunteer") return [];
     
     let submissions = [];
     const userMap = new Map();
@@ -405,6 +418,8 @@ export const getDescriptiveSubmissions = query({
       return {
         ...sub,
         userName: student?.name || student?.email || "Unknown",
+        studentDepartment: student?.department || "—",
+        studentYear: student?.year || "—",
         assignedVolunteerId: student?.assignedVolunteerId,
         dayTitle: day?.title || "Unknown Day",
         weekTitle: week?.title || "Unknown Week",

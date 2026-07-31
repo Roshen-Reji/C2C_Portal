@@ -36,28 +36,42 @@ export default function SubmissionsPage() {
   const [volunteerFilter, setVolunteerFilter] = useState("All");
   const [weekFilter, setWeekFilter] = useState("All");
   const [dayFilter, setDayFilter] = useState("All");
+  const [departmentFilter, setDepartmentFilter] = useState("All");
+  const [yearFilter, setYearFilter] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, statusFilter, volunteerFilter, weekFilter, dayFilter]);
+  }, [searchQuery, statusFilter, volunteerFilter, weekFilter, dayFilter, departmentFilter, yearFilter]);
 
   const targetSubmissions = activeTab === "Tasks" ? submissions : descriptiveSubmissions;
 
-  const weeks = Array.from(new Set(targetSubmissions.map(s => JSON.stringify({ id: s.weekTitle || "Unknown Week", order: s.weekOrder ?? 999 }))))
-    .map(w => JSON.parse(w))
-    .sort((a, b) => a.order - b.order)
-    .map(w => w.id);
+  const uniqueWeeks = new Map();
+  targetSubmissions.forEach(s => {
+    const title = s.weekTitle || "Unknown Week";
+    if (!uniqueWeeks.has(title)) {
+      uniqueWeeks.set(title, s.weekOrder ?? 999);
+    }
+  });
+  const weeks = Array.from(uniqueWeeks.entries())
+    .sort((a, b) => a[1] - b[1])
+    .map(e => e[0]);
 
   const daysInWeek = weekFilter === "All" 
     ? targetSubmissions
     : targetSubmissions.filter(s => (s.weekTitle || "Unknown Week") === weekFilter);
   
-  const days = Array.from(new Set(daysInWeek.map(s => JSON.stringify({ id: s.dayTitle || "Unknown Day", order: s.dayOrder ?? 999 }))))
-    .map(d => JSON.parse(d))
-    .sort((a, b) => a.order - b.order)
-    .map(d => d.id);
+  const uniqueDays = new Map();
+  daysInWeek.forEach(s => {
+    const title = s.dayTitle || "Unknown Day";
+    if (!uniqueDays.has(title)) {
+      uniqueDays.set(title, s.dayOrder ?? 999);
+    }
+  });
+  const days = Array.from(uniqueDays.entries())
+    .sort((a, b) => a[1] - b[1])
+    .map(e => e[0]);
 
   const filteredSubmissions = targetSubmissions.filter(sub => {
     const matchesSearch = sub.userName?.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -67,7 +81,9 @@ export default function SubmissionsPage() {
     const matchesVolunteer = volunteerFilter === "All" || sub.assignedVolunteerId === volunteerFilter;
     const matchesWeek = weekFilter === "All" || (sub.weekTitle || "Unknown Week") === weekFilter;
     const matchesDay = dayFilter === "All" || (sub.dayTitle || "Unknown Day") === dayFilter;
-    return matchesSearch && matchesStatus && matchesVolunteer && matchesWeek && matchesDay;
+    const matchesDept = departmentFilter === "All" || sub.studentDepartment === departmentFilter;
+    const matchesYear = yearFilter === "All" || sub.studentYear === yearFilter;
+    return matchesSearch && matchesStatus && matchesVolunteer && matchesWeek && matchesDay && matchesDept && matchesYear;
   }).sort((a, b) => {
     const statusWeight = { "Pending Review": 0, "Needs Revision": 1, "Approved": 2 };
     const weightA = statusWeight[a.status || "Pending Review"] ?? 0;
@@ -146,7 +162,7 @@ export default function SubmissionsPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col md:flex-row gap-4 mb-6">
+      <div className="flex flex-col md:flex-row flex-wrap gap-4 mb-6">
         <input 
           type="text" 
           placeholder="SEARCH STUDENT OR TASK..." 
@@ -209,6 +225,34 @@ export default function SubmissionsPage() {
           >
             <option value="All">ALL_DAYS</option>
             {days.map(d => <option key={d} value={d}>{d}</option>)}
+          </select>
+          <div className="absolute inset-y-0 right-4 flex items-center pointer-events-none text-black/30 dark:text-white/30">
+            <svg className="w-3 h-3" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+          </div>
+        </div>
+
+        <div className="relative w-full md:w-36 shrink-0">
+          <select
+            value={departmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}
+            className="w-full h-full bg-white dark:bg-[#0a0a0a] border border-black/[0.1] dark:border-white/[0.1] rounded-lg pl-4 pr-10 py-3 font-mono text-[10px] uppercase tracking-widest focus:outline-none focus:border-black dark:focus:border-white text-black dark:text-white appearance-none"
+          >
+            <option value="All">ALL_DEPTS</option>
+            {["CSE", "EC", "EEE"].map(d => <option key={d} value={d}>{d}</option>)}
+          </select>
+          <div className="absolute inset-y-0 right-4 flex items-center pointer-events-none text-black/30 dark:text-white/30">
+            <svg className="w-3 h-3" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+          </div>
+        </div>
+
+        <div className="relative w-full md:w-36 shrink-0">
+          <select
+            value={yearFilter}
+            onChange={(e) => setYearFilter(e.target.value)}
+            className="w-full h-full bg-white dark:bg-[#0a0a0a] border border-black/[0.1] dark:border-white/[0.1] rounded-lg pl-4 pr-10 py-3 font-mono text-[10px] uppercase tracking-widest focus:outline-none focus:border-black dark:focus:border-white text-black dark:text-white appearance-none"
+          >
+            <option value="All">ALL_YEARS</option>
+            {["1st Year", "2nd Year", "3rd Year", "4th Year"].map(y => <option key={y} value={y}>{y}</option>)}
           </select>
           <div className="absolute inset-y-0 right-4 flex items-center pointer-events-none text-black/30 dark:text-white/30">
             <svg className="w-3 h-3" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>

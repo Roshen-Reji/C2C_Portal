@@ -25,6 +25,18 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
+  const getPasswordValidation = (pwd) => {
+    return {
+      length: pwd.length >= 8,
+      uppercase: /[A-Z]/.test(pwd),
+      lowercase: /[a-z]/.test(pwd),
+      number: /[0-9]/.test(pwd),
+      special: /[^A-Za-z0-9]/.test(pwd),
+    };
+  };
+  const isPasswordValid = (pwd) => Object.values(getPasswordValidation(pwd)).every(Boolean);
+  const passwordValidation = getPasswordValidation(password);
+
   const { signIn } = useAuthActions();
   const router = useRouter();
 
@@ -58,6 +70,11 @@ export default function LoginPage() {
         await signIn("password", { email, password, flow: "signIn" });
         router.push("/dashboard");
       } else {
+        if (!isPasswordValid(password)) {
+          setError("Password does not meet the requirements.");
+          setLoading(false);
+          return;
+        }
         if (password !== confirmPassword) {
           setError("Passwords do not match.");
           setLoading(false);
@@ -373,6 +390,28 @@ export default function LoginPage() {
                         >
                           {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                         </button>
+                      </div>
+                      <div className="pt-2 space-y-1.5">
+                        <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider">
+                          {passwordValidation.length ? <span className="text-green-500">✓</span> : <span className="text-gray-400">✗</span>}
+                          <span className={passwordValidation.length ? "text-green-500" : "text-gray-400"}>At least 8 chars</span>
+                        </div>
+                        <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider">
+                          {passwordValidation.uppercase ? <span className="text-green-500">✓</span> : <span className="text-gray-400">✗</span>}
+                          <span className={passwordValidation.uppercase ? "text-green-500" : "text-gray-400"}>1 Uppercase</span>
+                        </div>
+                        <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider">
+                          {passwordValidation.lowercase ? <span className="text-green-500">✓</span> : <span className="text-gray-400">✗</span>}
+                          <span className={passwordValidation.lowercase ? "text-green-500" : "text-gray-400"}>1 Lowercase</span>
+                        </div>
+                        <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider">
+                          {passwordValidation.number ? <span className="text-green-500">✓</span> : <span className="text-gray-400">✗</span>}
+                          <span className={passwordValidation.number ? "text-green-500" : "text-gray-400"}>1 Number</span>
+                        </div>
+                        <div className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider">
+                          {passwordValidation.special ? <span className="text-green-500">✓</span> : <span className="text-gray-400">✗</span>}
+                          <span className={passwordValidation.special ? "text-green-500" : "text-gray-400"}>1 Special Char</span>
+                        </div>
                       </div>
                     </div>
 
