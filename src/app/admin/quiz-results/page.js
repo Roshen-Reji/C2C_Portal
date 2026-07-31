@@ -16,33 +16,47 @@ export default function QuizResultsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [weekFilter, setWeekFilter] = useState("All");
   const [dayFilter, setDayFilter] = useState("All");
+  const [departmentFilter, setDepartmentFilter] = useState("All");
+  const [yearFilter, setYearFilter] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, weekFilter, dayFilter]);
+  }, [searchQuery, weekFilter, dayFilter, departmentFilter, yearFilter]);
 
-  const weeks = Array.from(new Set(submissions.map(s => JSON.stringify({ id: s.weekTitle, order: s.weekOrder }))))
-    .map(w => JSON.parse(w))
-    .sort((a, b) => a.order - b.order)
-    .map(w => w.id);
+  const uniqueWeeks = new Map();
+  submissions.forEach(s => {
+    if (s.weekTitle && !uniqueWeeks.has(s.weekTitle)) {
+      uniqueWeeks.set(s.weekTitle, s.weekOrder ?? 999);
+    }
+  });
+  const weeks = Array.from(uniqueWeeks.entries())
+    .sort((a, b) => a[1] - b[1])
+    .map(e => e[0]);
 
   const daysInWeek = weekFilter === "All" 
     ? submissions
     : submissions.filter(s => s.weekTitle === weekFilter);
   
-  const days = Array.from(new Set(daysInWeek.map(s => JSON.stringify({ id: s.dayTitle, order: s.dayOrder }))))
-    .map(d => JSON.parse(d))
-    .sort((a, b) => a.order - b.order)
-    .map(d => d.id);
+  const uniqueDays = new Map();
+  daysInWeek.forEach(s => {
+    if (s.dayTitle && !uniqueDays.has(s.dayTitle)) {
+      uniqueDays.set(s.dayTitle, s.dayOrder ?? 999);
+    }
+  });
+  const days = Array.from(uniqueDays.entries())
+    .sort((a, b) => a[1] - b[1])
+    .map(e => e[0]);
 
   const filteredSubmissions = submissions.filter(sub => {
     const matchesSearch = sub.studentName?.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           sub.dayTitle?.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesWeek = weekFilter === "All" || sub.weekTitle === weekFilter;
     const matchesDay = dayFilter === "All" || sub.dayTitle === dayFilter;
-    return matchesSearch && matchesWeek && matchesDay;
+    const matchesDept = departmentFilter === "All" || sub.studentDepartment === departmentFilter;
+    const matchesYear = yearFilter === "All" || sub.studentYear === yearFilter;
+    return matchesSearch && matchesWeek && matchesDay && matchesDept && matchesYear;
   }).sort((a, b) => {
     if (a.weekOrder !== b.weekOrder) return b.weekOrder - a.weekOrder;
     return b.dayOrder - a.dayOrder;
@@ -98,7 +112,7 @@ export default function QuizResultsPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col md:flex-row gap-4 mb-6">
+      <div className="flex flex-col md:flex-row flex-wrap gap-4 mb-6">
         <input 
           type="text" 
           placeholder="SEARCH STUDENT OR QUIZ..." 
@@ -127,6 +141,34 @@ export default function QuizResultsPage() {
           >
             <option value="All">ALL_DAYS</option>
             {days.map(d => <option key={d} value={d}>{d}</option>)}
+          </select>
+          <div className="absolute inset-y-0 right-4 flex items-center pointer-events-none text-black/30 dark:text-white/30">
+            <svg className="w-3 h-3" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+          </div>
+        </div>
+
+        <div className="relative w-full md:w-36 shrink-0">
+          <select
+            value={departmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}
+            className="w-full h-full bg-white dark:bg-[#0a0a0a] border border-black/[0.1] dark:border-white/[0.1] rounded-lg pl-4 pr-10 py-3 font-mono text-[10px] uppercase tracking-widest focus:outline-none focus:border-black dark:focus:border-white text-black dark:text-white appearance-none"
+          >
+            <option value="All">ALL_DEPTS</option>
+            {["CSE", "EC", "EEE"].map(d => <option key={d} value={d}>{d}</option>)}
+          </select>
+          <div className="absolute inset-y-0 right-4 flex items-center pointer-events-none text-black/30 dark:text-white/30">
+            <svg className="w-3 h-3" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+          </div>
+        </div>
+
+        <div className="relative w-full md:w-36 shrink-0">
+          <select
+            value={yearFilter}
+            onChange={(e) => setYearFilter(e.target.value)}
+            className="w-full h-full bg-white dark:bg-[#0a0a0a] border border-black/[0.1] dark:border-white/[0.1] rounded-lg pl-4 pr-10 py-3 font-mono text-[10px] uppercase tracking-widest focus:outline-none focus:border-black dark:focus:border-white text-black dark:text-white appearance-none"
+          >
+            <option value="All">ALL_YEARS</option>
+            {["1st Year", "2nd Year", "3rd Year", "4th Year"].map(y => <option key={y} value={y}>{y}</option>)}
           </select>
           <div className="absolute inset-y-0 right-4 flex items-center pointer-events-none text-black/30 dark:text-white/30">
             <svg className="w-3 h-3" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>

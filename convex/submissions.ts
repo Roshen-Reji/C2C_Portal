@@ -412,6 +412,8 @@ export const getDescriptiveSubmissions = query({
       return {
         ...sub,
         userName: student?.name || student?.email || "Unknown",
+        studentDepartment: student?.department || "—",
+        studentYear: student?.year || "—",
         assignedVolunteerId: student?.assignedVolunteerId,
         dayTitle: day?.title || "Unknown Day",
         weekTitle: week?.title || "Unknown Week",
