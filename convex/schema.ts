@@ -57,6 +57,7 @@ export default defineSchema({
     attendanceFeedbackQuestion: v.optional(v.string()),
     starRatingEnabled: v.optional(v.boolean()),
     feedbackQuestion: v.optional(v.string()),
+    codingEnabled: v.optional(v.boolean()),
     order: v.number(),
     taskDescription: v.optional(v.string()),
     taskRequirements: v.optional(v.array(v.string())),
@@ -184,4 +185,43 @@ export default defineSchema({
       )
     ),
   }).index("by_progressId", ["progressId"]).index("by_userId_dayId", ["userId", "dayId"]),
+
+  codingQuestions: defineTable({
+    dayId: v.id("days"),
+    difficulty: v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")),
+    title: v.string(),
+    description: v.string(),
+    sampleInput: v.optional(v.string()),
+    sampleOutput: v.optional(v.string()),
+    order: v.number(),
+  })
+    .index("by_dayId_and_difficulty", ["dayId", "difficulty"])
+    .index("by_dayId", ["dayId"]),
+
+  codingRoundConfig: defineTable({
+    dayId: v.id("days"),
+    timerEnabled: v.boolean(),
+    timerDuration: v.optional(v.number()), // total seconds for the round if enabled
+  }).index("by_dayId", ["dayId"]),
+
+  codingSubmissions: defineTable({
+    userId: v.id("users"),
+    dayId: v.id("days"),
+    questionId: v.id("codingQuestions"),
+    difficulty: v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")),
+    code: v.string(),
+    language: v.string(),
+    submittedAt: v.number(),
+  })
+    .index("by_userId_and_dayId", ["userId", "dayId"])
+    .index("by_userId_and_questionId", ["userId", "questionId"])
+    .index("by_dayId", ["dayId"]),
+
+  codingFeedback: defineTable({
+    userId: v.id("users"),
+    dayId: v.id("days"),
+    difficulty: v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")),
+    feedback: v.string(),
+    generatedAt: v.number(),
+  }).index("by_userId_and_dayId", ["userId", "dayId"]),
 });

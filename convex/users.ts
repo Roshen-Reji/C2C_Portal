@@ -390,7 +390,9 @@ export const getDashboardStats = query({
     const quizzes = await ctx.db.query("quizzes").collect();
     // A day actually "has a quiz" only if the quiz has questions defined
     const daysWithQuiz = new Set(
-      quizzes.filter(q => q.questions && q.questions.length > 0).map(q => q.dayId)
+      quizzes
+        .filter((q) => (q.questions && q.questions.length > 0) || (q.sections && q.sections.some((s) => s.questions && s.questions.length > 0)))
+        .map((q) => q.dayId)
     );
 
     const requirements = pastDeadlineDays.map(d => ({
@@ -775,7 +777,9 @@ export const getBootcampCompletionReport = query({
 
     const quizzes = await ctx.db.query("quizzes").collect();
     const daysWithQuiz = new Set(
-      quizzes.filter((q) => q.questions && q.questions.length > 0).map((q) => q.dayId)
+      quizzes
+        .filter((q) => (q.questions && q.questions.length > 0) || (q.sections && q.sections.some((s) => s.questions && s.questions.length > 0)))
+        .map((q) => q.dayId)
     );
 
     const taskDays = activeDays.filter((d) => !!d.taskDescription);
