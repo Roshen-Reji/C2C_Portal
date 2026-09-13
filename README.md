@@ -9,7 +9,7 @@ The platform is engineered using a robust technical stack:
 - **Tailwind v4 & Framer Motion** // High-Fidelity UI & Telemetry Animations
 ---
 
-## ⚙️ SYSTEM ROLES & ACCESS HIERARCHY
+## ⚙️SYSTEM ROLES & ACCESS HIERARCHY
 
 The platform enforces strict Role-Based Access Control (RBAC) to govern the learning architecture and protect system integrity. Every user is automatically assigned a tracking ID based on their role (e.g., `C2C2026-xxx`, `C2CADMIN-xxx`, `C2CVOL-xxx`).
 
