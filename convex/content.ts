@@ -1095,20 +1095,6 @@ export const resetSingleQuizAttempt = mutation({
         await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - progress.quizScore) });
       }
     }
-
-    await ctx.db.patch(progress._id, {
-      quizCompleted: false,
-      quizScore: undefined,
-      quizTotal: undefined,
-      quizAnswers: undefined,
-      quizState: undefined,
-      completedSections: [],
-    });
-    
-    const attempts = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", progress._id)).collect();
-    for (const attempt of attempts) {
-      await ctx.db.delete(attempt._id);
-    }
   }
 });
 
