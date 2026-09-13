@@ -13,7 +13,7 @@ The platform is engineered using a robust technical stack:
 
 The platform enforces strict Role-Based Access Control (RBAC) to govern the learning architecture and protect system integrity. Every user is automatically assigned a tracking ID based on their role (e.g., `C2C2026-xxx`, `C2CADMIN-xxx`, `C2CVOL-xxx`).
 
-### 01 // INITIATE (`student`)
+### 01 //INITIATE (`student`)
 The standard operational tier assigned upon secure authentication.
 - **Cognitive Vault (`/dashboard`)**: A terminal command center tracking structural progression, data processing limits, and a real-time leaderboard.
 - **Architectural Roadmap (`/dashboard/days`)**: The central blueprint revealing operational nodes and daily logic sprints.
