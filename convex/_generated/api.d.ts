@@ -9,7 +9,9 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as coding from "../coding.js";
 import type * as content from "../content.js";
+import type * as geminiEval from "../geminiEval.js";
 import type * as http from "../http.js";
 import type * as migrations from "../migrations.js";
 import type * as password from "../password.js";
@@ -26,7 +28,9 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  coding: typeof coding;
   content: typeof content;
+  geminiEval: typeof geminiEval;
   http: typeof http;
   migrations: typeof migrations;
   password: typeof password;

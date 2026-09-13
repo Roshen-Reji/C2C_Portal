@@ -294,7 +294,7 @@ export default function DayViewerPage() {
             {hasQuiz && !isLockedBefore && (
               <div className="space-y-4">
                 {sectionsToRender.map((section, idx) => {
-                  const isCompleted = progress?.completedSections?.includes(idx) || (progress?.quizCompleted && progress?.completedSections === undefined);
+                  const isCompleted = !!progress?.quizCompleted || !!progress?.completedSections?.includes(idx);
                   if (isCompleted) {
                     return (
                       <div key={idx} className="flex items-center justify-between p-5 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-[#F8F9FA] dark:bg-[#111111] opacity-70">
@@ -359,6 +359,41 @@ export default function DayViewerPage() {
                   </div>
                 )}
               </div>
+            )}
+
+            {/* Coding Round */}
+            {day.codingEnabled && (
+              <Link
+                href={`/dashboard/days/${dayId}/coding`}
+                className="flex items-center justify-between p-5 border border-emerald-500/20 dark:border-emerald-500/30 rounded-xl bg-emerald-500/[0.04] dark:bg-emerald-500/[0.06] hover:bg-emerald-500/[0.08] dark:hover:bg-emerald-500/[0.12] transition-all group"
+              >
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 rounded-lg bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-mono font-bold text-sm shrink-0">
+                    &lt;/&gt;
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <p className="font-mono text-[9px] tracking-[0.3em] text-emerald-600 dark:text-emerald-400 uppercase">
+                        HANDS_ON_PRACTICE // NO_MARKS
+                      </p>
+                      <span className="font-mono text-[8px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold">
+                        PRACTICE
+                      </span>
+                    </div>
+                    <p className="font-mono text-sm font-bold uppercase tracking-wider text-black dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                      Coding Practice Round →
+                    </p>
+                    <p className="font-mono text-[11px] text-black/50 dark:text-white/50 mt-0.5">
+                      Solve coding challenges in Beginner, Intermediate, or Advanced tiers with AI review.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono text-[10px] uppercase tracking-wider px-3.5 py-1.5 rounded-lg bg-black dark:bg-white text-white dark:text-black group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                    ENTER_ROUND
+                  </span>
+                </div>
+              </Link>
             )}
 
             {/* 6. Task Brief */}

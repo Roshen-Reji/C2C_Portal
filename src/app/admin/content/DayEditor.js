@@ -56,6 +56,7 @@ export default function DayEditor({ dayId, onClose }) {
   const [feedbackQuestion, setFeedbackQuestion] = useState("What did you think of today's session?");
   const [attendanceEnabled, setAttendanceEnabled] = useState(false);
   const [attendanceFeedbackQuestion, setAttendanceFeedbackQuestion] = useState("Share your thoughts on today's session to mark your attendance.");
+  const [codingEnabled, setCodingEnabled] = useState(false);
 
   useEffect(() => {
     if (day) {
@@ -83,6 +84,7 @@ export default function DayEditor({ dayId, onClose }) {
       setFeedbackQuestion(day.feedbackQuestion || "What did you think of today's session?");
       setAttendanceEnabled(day.attendanceEnabled || false);
       setAttendanceFeedbackQuestion(day.attendanceFeedbackQuestion || "Share your thoughts on today's session to mark your attendance.");
+      setCodingEnabled(day.codingEnabled || false);
     }
   }, [day]);
 
@@ -137,6 +139,7 @@ export default function DayEditor({ dayId, onClose }) {
         feedbackQuestion: feedbackEnabled ? feedbackQuestion : undefined,
         attendanceEnabled,
         attendanceFeedbackQuestion: attendanceEnabled ? attendanceFeedbackQuestion : undefined,
+        codingEnabled,
       };
       await updateDay({ dayId, ...payload });
       await upsertQuiz({ 
@@ -761,6 +764,45 @@ export default function DayEditor({ dayId, onClose }) {
             ))
           )}
         </div>
+      </div>
+
+      {/* Coding Round Section */}
+      <div className="mb-8 p-4 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-[#F8F9FA] dark:bg-[#111111]">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">CODING_ROUND</p>
+            <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mt-0.5">Enable coding practice challenges for this day (Beginner, Intermediate, Advanced)</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCodingEnabled(!codingEnabled)}
+            className={`relative w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none shrink-0 ${
+              codingEnabled ? "bg-black dark:bg-white" : "bg-black/10 dark:bg-white/10"
+            }`}
+          >
+            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white dark:bg-black transition-transform duration-200 ${
+              codingEnabled ? "translate-x-5" : "translate-x-0"
+            }`} />
+          </button>
+        </div>
+        {codingEnabled && (
+          <div className="mt-3 pt-3 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between">
+            <p className="font-mono text-[9px] text-black/50 dark:text-white/50">
+              Configure timer and add challenges per difficulty tier.
+            </p>
+            <a
+              href={`/admin/content/coding/${dayId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-[9px] uppercase tracking-wider px-3.5 py-1.5 rounded bg-black dark:bg-white text-white dark:text-black hover:bg-black/80 dark:hover:bg-white/80 transition-colors flex items-center gap-1.5"
+            >
+              <span>MANAGE_CODING_QUESTIONS</span>
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+                <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </a>
+          </div>
+        )}
       </div>
 
       {/* Footer actions */}

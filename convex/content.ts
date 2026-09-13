@@ -225,6 +225,7 @@ export const updateDay = mutation({
     attendanceFeedbackQuestion: v.optional(v.string()),
     starRatingEnabled: v.optional(v.boolean()),
     feedbackQuestion: v.optional(v.string()),
+    codingEnabled: v.optional(v.boolean()),
     references: v.optional(v.array(v.string())),
     order: v.optional(v.number()),
     taskDescription: v.optional(v.string()),
@@ -671,6 +672,12 @@ export const submitQuizAnswer = mutation({
            newlyCompletedSections.push(state.activeSectionIndex!);
         }
         isFullyCompleted = newlyCompletedSections.length === quiz.sections!.length;
+      } else {
+        const secIdx = state.activeSectionIndex ?? 0;
+        if (!newlyCompletedSections.includes(secIdx)) {
+          newlyCompletedSections.push(secIdx);
+        }
+        isFullyCompleted = true;
       }
       
       const newQuizScore = (existing.quizScore || 0) + newScore;
@@ -1073,7 +1080,9 @@ export const resetSingleQuizAttempt = mutation({
     }
 
     const progress = await ctx.db.get(args.progressId);
-    if (!progress || !progress.quizCompleted) return;
+    if (!progress) return;
+    const hasAttemptData = progress.quizCompleted || progress.quizState || (progress.completedSections && progress.completedSections.length > 0);
+    if (!hasAttemptData) return;
 
     const student = await ctx.db.get(progress.userId);
     if (actingUser.role === "volunteer" && student?.assignedVolunteerId !== userId) {
@@ -1096,8 +1105,8 @@ export const resetSingleQuizAttempt = mutation({
       completedSections: [],
     });
     
-    const attempt = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", progress._id)).first();
-    if (attempt) {
+    const attempts = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", progress._id)).collect();
+    for (const attempt of attempts) {
       await ctx.db.delete(attempt._id);
     }
   }
