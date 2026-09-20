@@ -72,7 +72,7 @@ Compiles UI topology, routing, and data visualization dashboards.
 
 Follow these steps to set up, configure, and boot the system locally.
 
-### 1. Clone the Codebase
+### 1.Clone the Codebase
 Clone the project repository to your local machine:
 ```bash
 git clone https://github.com/Empire-SK/BuildX-Bootcamp.git
