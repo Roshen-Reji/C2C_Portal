@@ -26,9 +26,13 @@ export function attendancePointsForDay(day: any): number {
 }
 
 /**
- * Quiz points a student earned on a day, scaled against the day's configured
- * cap. A cap of exactly 0 means "this quiz is worth no points" and must be
- * respected — only an *unset* cap falls back to the raw score.
+ * Quiz points a student earned on a day.
+ *
+ * When the day sets a points cap, the raw score is scaled against it —
+ * including a cap of exactly 0, which deliberately means "this quiz awards no
+ * points". When no cap is configured, the quiz is worth 1 point per correct
+ * answer, so a quiz created without touching the points field still scores
+ * (previously it silently awarded nothing).
  */
 export function quizPointsForDay(day: any, quizScore: number, quizTotal: number): number {
   const isLate = day?.deadlineAt && Date.now() > day.deadlineAt;

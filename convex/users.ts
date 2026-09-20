@@ -762,7 +762,11 @@ export const getUserPointsBreakdown = query({
         weekTitle: week.title,
         weekOrder: week.order,
         quizPoints,
-        maxQuizPoints: day.quizPointsOnTime || 0,
+        // An unset cap means 1 point per question, so the per-day maximum is
+        // the number of questions the student was served (quizTotal).
+        maxQuizPoints: day.quizPointsOnTime !== undefined
+          ? day.quizPointsOnTime
+          : (progress?.quizTotal || 0),
         quizCompletedAt,
         taskPoints,
         maxTaskPoints: (submission && submission.isLate ? day.taskPointsLate : day.taskPointsOnTime) || 0,
@@ -892,6 +896,15 @@ export const getBootcampCompletionReport = query({
         .map((q) => q.dayId)
     );
 
+    // Question count per day, needed for the maximum when a day sets no quiz
+    // points cap (in that case the quiz is worth 1 point per question).
+    const quizQuestionCount = new Map<string, number>();
+    for (const q of quizzes) {
+      const sectionCount = (q.sections || []).reduce((sum: number, s: any) => sum + ((s.questions || []).length), 0);
+      const flatCount = (q.questions || []).length;
+      quizQuestionCount.set(q.dayId, sectionCount + flatCount);
+    }
+
     const taskDays = activeDays.filter((d) => !!d.taskDescription);
     const quizDays = activeDays.filter((d) => daysWithQuiz.has(d._id));
     // Attendance-eligible days are only the ones that actually award the flat
@@ -910,7 +923,13 @@ export const getBootcampCompletionReport = query({
     const maxPointsForDay = (d: any) => {
       let max = 0;
       if (d.taskDescription) max += d.taskPointsOnTime || 0;
-      if (daysWithQuiz.has(d._id)) max += d.quizPointsOnTime || 0;
+      if (daysWithQuiz.has(d._id)) {
+        // Mirrors quizPointsForDay: an unset cap means 1 point per question,
+        // so the denominator must use the question count rather than 0.
+        max += d.quizPointsOnTime !== undefined
+          ? d.quizPointsOnTime
+          : (quizQuestionCount.get(d._id) || 0);
+      }
       max += attendancePointsForDay(d);
       max += d.codingPointsTotal || 0;
       return max;

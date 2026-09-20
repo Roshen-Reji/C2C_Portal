@@ -80,3 +80,50 @@ export const reassignOrphanedDaysToWeek = mutation({
     return { reassignedCount: orphanedDays.length };
   },
 });
+
+/**
+ * One-off repair: clear quizPointsOnTime on days where it is exactly 0 but a
+ * quiz with questions exists.
+ *
+ * The admin day form used to initialise this field to 0 and save it verbatim,
+ * so any quiz created without explicitly typing a points value was stored as
+ * "worth 0 points" and awarded nothing on completion — students saw their
+ * attempt recorded in the admin quiz tab while the leaderboard and their
+ * profile stayed at zero. Clearing the field restores the intended default of
+ * 1 point per correct answer (see quizPointsForDay). Days an admin genuinely
+ * wants to be scoreless can be set back to 0 explicitly, which is now
+ * preserved and labelled in the editor.
+ *
+ * Only touches days that actually have quiz questions, and is idempotent.
+ */
+export const clearAccidentalZeroQuizPoints = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) throw new Error("Unauthorized");
+    const user = await ctx.db.get(userId);
+    if (user?.role !== "admin") throw new Error("Requires admin role");
+
+    const quizzes = await ctx.db.query("quizzes").collect();
+    const dayIdsWithQuestions = new Set(
+      quizzes
+        .filter((q) =>
+          (q.questions && q.questions.length > 0) ||
+          (q.sections && q.sections.some((s) => s.questions && s.questions.length > 0))
+        )
+        .map((q) => q.dayId)
+    );
+
+    const updated: string[] = [];
+    for (const dayId of dayIdsWithQuestions) {
+      const day = await ctx.db.get(dayId);
+      if (!day || day.deleted) continue;
+      if (day.quizPointsOnTime === 0) {
+        await ctx.db.patch(day._id, { quizPointsOnTime: undefined });
+        updated.push(day.title);
+      }
+    }
+
+    return { updatedCount: updated.length, days: updated };
+  },
+});
