@@ -56,6 +56,7 @@ export default function DayEditor({ dayId, onClose }) {
   const [starRatingEnabled, setStarRatingEnabled] = useState(false);
   const [feedbackQuestion, setFeedbackQuestion] = useState("What did you think of today's session?");
   const [attendanceEnabled, setAttendanceEnabled] = useState(false);
+  const [attendancePoints, setAttendancePoints] = useState(5);
   const [attendanceFeedbackQuestion, setAttendanceFeedbackQuestion] = useState("Share your thoughts on today's session to mark your attendance.");
   const [codingEnabled, setCodingEnabled] = useState(false);
   const [codingPointsTotal, setCodingPointsTotal] = useState(0);
@@ -89,6 +90,7 @@ export default function DayEditor({ dayId, onClose }) {
       setStarRatingEnabled(day.starRatingEnabled || false);
       setFeedbackQuestion(day.feedbackQuestion || "What did you think of today's session?");
       setAttendanceEnabled(day.attendanceEnabled || false);
+      setAttendancePoints(day.attendancePoints !== undefined ? day.attendancePoints : 5);
       setAttendanceFeedbackQuestion(day.attendanceFeedbackQuestion || "Share your thoughts on today's session to mark your attendance.");
       setCodingEnabled(day.codingEnabled || false);
       setCodingPointsTotal(day.codingPointsTotal || 0);
@@ -144,6 +146,7 @@ export default function DayEditor({ dayId, onClose }) {
         starRatingEnabled,
         feedbackQuestion: feedbackEnabled ? feedbackQuestion : undefined,
         attendanceEnabled,
+        attendancePoints: attendanceEnabled ? Math.max(0, parseInt(attendancePoints) || 0) : undefined,
         attendanceFeedbackQuestion: attendanceEnabled ? attendanceFeedbackQuestion : undefined,
         codingEnabled,
         codingPointsTotal: codingEnabled ? Math.max(0, parseInt(codingPointsTotal) || 0) : undefined,
@@ -760,6 +763,16 @@ export default function DayEditor({ dayId, onClose }) {
         </div>
         {attendanceEnabled && (
           <div className="mt-3 pt-3 border-t border-black/[0.06] dark:border-white/[0.06]">
+            <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">ATTENDANCE_POINTS</label>
+            <input
+              type="number"
+              min="0"
+              value={attendancePoints}
+              onChange={e => setAttendancePoints(e.target.value)}
+              className="w-full border border-black/[0.1] dark:border-white/[0.1] bg-white dark:bg-[#0a0a0a] rounded-lg px-3 py-2 font-mono text-sm text-black dark:text-white focus:outline-none focus:border-black dark:focus:border-white mb-1"
+            />
+            <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mb-3">Points granted when this day&apos;s attendance is marked. Set to 0 for attendance tracking without points.</p>
+
             <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">ATTENDANCE_FEEDBACK_QUESTION</label>
             <textarea
               value={attendanceFeedbackQuestion}

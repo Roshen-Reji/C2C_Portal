@@ -15,6 +15,7 @@ import type * as geminiEval from "../geminiEval.js";
 import type * as http from "../http.js";
 import type * as migrations from "../migrations.js";
 import type * as password from "../password.js";
+import type * as points from "../points.js";
 import type * as recalculatePoints from "../recalculatePoints.js";
 import type * as setupAdmin from "../setupAdmin.js";
 import type * as submissions from "../submissions.js";
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   migrations: typeof migrations;
   password: typeof password;
+  points: typeof points;
   recalculatePoints: typeof recalculatePoints;
   setupAdmin: typeof setupAdmin;
   submissions: typeof submissions;

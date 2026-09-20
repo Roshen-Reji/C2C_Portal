@@ -1,5 +1,6 @@
 import { mutation } from "./_generated/server";
 import { auth } from "./auth";
+import { attendancePointsForDay, quizPointsForDay, dayCountsForStudent } from "./points";
 
 async function checkAdmin(ctx: any) {
   const userId = await auth.getUserId(ctx);
@@ -83,9 +84,7 @@ export const allPoints = mutation({
         // "correct" (no-op) whenever a student had ANY activity — even just
         // an auto-marked attendance — on a day outside their department,
         // masking real drift instead of fixing it.
-        const isDeptRestricted = day.targetDepartments && day.targetDepartments.length > 0;
-        const countsForTotal = !isDeptRestricted || !user.department || day.targetDepartments!.includes(user.department);
-        if (!countsForTotal) continue;
+        if (!dayCountsForStudent(day, user)) continue;
 
         const isUnlocked = unlockedDayIds.has(day._id);
         const progress = progressByDay.get(day._id);
@@ -97,20 +96,9 @@ export const allPoints = mutation({
           continue;
         }
 
-        // Scale by the day's configured quizPointsOnTime, matching the
-        // actual award logic in submitQuizAnswer/saveQuizResult — using the
-        // raw quizScore here (as this used to) disagreed with what students
-        // were actually awarded whenever a day scales points (or sets them
-        // to exactly 0), which is the normal case, not raw pass-through.
-        let quizPoints = 0;
-        if (progress && progress.quizCompleted && progress.quizScore !== undefined) {
-          const maxQuizPoints = day.quizPointsOnTime;
-          if (maxQuizPoints !== undefined && maxQuizPoints >= 0 && progress.quizTotal && progress.quizTotal > 0) {
-            quizPoints = Math.round((progress.quizScore / progress.quizTotal) * maxQuizPoints);
-          } else {
-            quizPoints = progress.quizScore;
-          }
-        }
+        const quizPoints = (progress && progress.quizCompleted && progress.quizScore !== undefined)
+          ? quizPointsForDay(day, progress.quizScore, progress.quizTotal || 0)
+          : 0;
 
         let taskPoints = 0;
         if (submission && submission.pointsAwarded) {
@@ -123,11 +111,9 @@ export const allPoints = mutation({
 
         let attendancePoints = 0;
         if (progress && progress.attendanceMarked) {
-          if (descSub && descSub.pointsAwarded !== undefined) {
-            attendancePoints = descSub.pointsAwarded;
-          } else {
-            attendancePoints = 5;
-          }
+          attendancePoints = (descSub && descSub.pointsAwarded !== undefined)
+            ? descSub.pointsAwarded
+            : attendancePointsForDay(day);
         }
 
         actualTotal += quizPoints + taskPoints + attendancePoints + codingPts;
