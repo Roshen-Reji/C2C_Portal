@@ -57,7 +57,17 @@ export const adminResetPassword = action({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (userId === null) throw new Error("Unauthorized");
-    
+
+    // This action previously relied on api.users.listUsers's own role check to
+    // implicitly gate access — but listUsers allows BOTH admins and volunteers
+    // to list all users, so a volunteer (or anyone else listUsers might ever
+    // be opened up to) could call this action directly and reset any user's
+    // password, including another admin's. Require admin explicitly here.
+    const caller = await ctx.runQuery(api.users.current);
+    if (!caller || caller.role !== "admin") {
+      throw new Error("Requires admin role");
+    }
+
     const users = await ctx.runQuery(api.users.listUsers);
     const targetUser = users.find(u => u._id === args.targetUserId);
     if (!targetUser || !targetUser.email) {

@@ -16,6 +16,7 @@ export default function CompletionPage() {
   // Queries
   const currentUser = useQuery(api.users.current);
   const reportData = useQuery(api.users.getBootcampCompletionReport);
+  const volunteersOverview = useQuery(api.users.getVolunteersOverview);
   console.log("CompletionPage reportData:", reportData);
 
   // Criteria State
@@ -40,17 +41,22 @@ export default function CompletionPage() {
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
-  // Calculate distinct volunteer names for filtering
+  // Calculate distinct volunteer names for filtering. Includes every volunteer
+  // (from getVolunteersOverview), not just ones with at least one currently
+  // assigned student — otherwise a volunteer with no students assigned right
+  // now is invisible in this filter even though they're a real volunteer.
   const volunteersList = useMemo(() => {
-    if (!reportData?.report) return [];
     const names = new Set();
-    reportData.report.forEach(r => {
+    (reportData?.report || []).forEach(r => {
       if (r.assignedVolunteerName) {
         names.add(r.assignedVolunteerName);
       }
     });
+    (volunteersOverview || []).forEach(v => {
+      names.add(v.name || v.email || "Unnamed");
+    });
     return Array.from(names).sort();
-  }, [reportData]);
+  }, [reportData, volunteersOverview]);
 
   // Process and calculate eligibility for all students dynamically
   const processedReport = useMemo(() => {
@@ -274,7 +280,8 @@ export default function CompletionPage() {
             Completion & Refunds.
           </h1>
           <p className="text-black/40 dark:text-white/40 mt-2 font-mono text-xs tracking-wider uppercase">
-            Total Possible points in bootcamp: <span className="text-black dark:text-white font-bold">{reportData?.totalPossiblePoints || 0} PTS</span>
+            Max possible points across all content: <span className="text-black dark:text-white font-bold">{reportData?.totalPossiblePoints || 0} PTS</span>
+            <span className="block normal-case font-normal text-black/30 dark:text-white/30 mt-1">Each student&apos;s grade % below uses their own department&apos;s point total, which may be lower — content only their department targets.</span>
           </p>
         </div>
 
@@ -629,8 +636,11 @@ export default function CompletionPage() {
 
                   {/* Total Points / Grade */}
                   <td className="px-4 py-4 whitespace-nowrap">
-                    <p className="font-mono text-xs font-bold text-black dark:text-white">
-                      {student.totalPoints} <span className="text-[9px] font-mono text-black/40 dark:text-white/40 uppercase">PTS</span>
+                    <p className="font-mono text-xs font-bold text-black dark:text-white" title="Raw all-time total, across all departments">
+                      {student.totalPoints} <span className="text-[9px] font-mono text-black/40 dark:text-white/40 uppercase">PTS TOTAL</span>
+                    </p>
+                    <p className="font-mono text-[10px] mt-0.5 text-black/50 dark:text-white/50" title="Matches the student leaderboard — only counts the student's current department">
+                      {student.departmentScore ?? student.totalPoints} <span className="text-[9px] uppercase">PTS DEPT</span>
                     </p>
                     <p className={`font-mono text-[10px] mt-1 ${getConditionStyle(!scoreCriteriaEnabled || student.scoreOk)}`}>
                       GRADE: {student.scorePercentage.toFixed(1)}%
