@@ -32,6 +32,19 @@ function StarRating({ rating, onRate }) {
   );
 }
 
+// Maps backend submission errors to clear, student-facing messages. The backend is always the
+// source of truth for whether a submission is allowed — this only controls what the student sees.
+function getSubmissionErrorMessage(err) {
+  const msg = err?.message || "";
+  if (msg.includes("SUBMISSION_DEADLINE_PASSED")) {
+    return "The submission window has closed. Late submissions are not allowed for this task.";
+  }
+  if (msg.includes("SUBMISSIONS_PERMANENTLY_LOCKED")) {
+    return "The submission window has closed, including the late submission period.";
+  }
+  return msg || "Failed to submit. Please try again.";
+}
+
 function CountdownTimer({ targetDate, label, isLate }) {
   const [timeLeft, setTimeLeft] = useState("");
 
@@ -107,8 +120,7 @@ export default function DayViewerPage() {
       await submitTask({ dayId, link: hasTask ? link.trim() : undefined });
       setShowFeedback(false);
     } catch (err) {
-      const msg = err.message || "";
-      setSubmitError(msg.includes("SUBMISSION_DEADLINE_PASSED") ? "The submission deadline has passed." : msg || "Failed to submit. Please try again.");
+      setSubmitError(getSubmissionErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -188,7 +200,7 @@ export default function DayViewerPage() {
       <div className="border-b border-black/[0.06] dark:border-white/[0.06] pb-8 mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-3">
-            NODE_{String(day.order || 0).padStart(2, "0")} // ACTIVE
+            NODE_{String(day.order || 0).padStart(2, "0")} {"// ACTIVE"}
           </p>
           <div className="flex items-center gap-4">
             <h1 className="text-4xl font-display font-black tracking-tighter uppercase text-black dark:text-white leading-none">
@@ -501,7 +513,7 @@ export default function DayViewerPage() {
                       <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-green-700 dark:text-green-500">FEEDBACK_SUBMITTED</p>
                     </div>
                     {progress.feedbackResponse && (
-                      <p className="font-mono text-xs text-green-600/80 dark:text-green-500/80 mt-2 italic">"{progress.feedbackResponse}"</p>
+                      <p className="font-mono text-xs text-green-600/80 dark:text-green-500/80 mt-2 italic">&quot;{progress.feedbackResponse}&quot;</p>
                     )}
                   </div>
                 ) : (
@@ -691,15 +703,15 @@ export default function DayViewerPage() {
                     setSubmitting(true);
                     setSubmitError("");
                     try {
-                      await submitTask({ 
-                        dayId, 
-                        link: hasTask ? link.trim() : undefined, 
+                      await submitTask({
+                        dayId,
+                        link: hasTask ? link.trim() : undefined,
                         feedbackResponse,
                         ...(day.starRatingEnabled && studentRating > 0 ? { studentRating } : {})
                       });
                       setShowFeedback(false);
                     } catch (err) {
-                      setSubmitError(err.message || "Failed to submit. Please try again.");
+                      setSubmitError(getSubmissionErrorMessage(err));
                     } finally {
                       setSubmitting(false);
                     }
@@ -751,7 +763,7 @@ export default function DayViewerPage() {
                       {hasTask ? (
                         <>
                           <p className="font-mono text-xs text-black/40 dark:text-white/40 leading-relaxed">
-                            Paste your GitHub / Drive / live project link to submit today's task.
+                            Paste your GitHub / Drive / live project link to submit today&apos;s task.
                           </p>
                           <input
                             type="url"

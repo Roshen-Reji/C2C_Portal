@@ -86,7 +86,7 @@ export default function AdminDashboard() {
           {isAdmin ? "Admin Portal." : "Staff Portal."}
         </h1>
         <p className="text-black/40 dark:text-white/40 mt-2 font-mono text-xs tracking-wider uppercase">
-          CLEARANCE_LEVEL: <span className="text-black dark:text-white font-bold">{isAdmin ? "ADMIN" : "VOLUNTEER"}</span> // SELECT_MODULE_BELOW
+          CLEARANCE_LEVEL: <span className="text-black dark:text-white font-bold">{isAdmin ? "ADMIN" : "VOLUNTEER"}</span> {"// SELECT_MODULE_BELOW"}
         </p>
       </div>
 
@@ -106,7 +106,7 @@ export default function AdminDashboard() {
             <p className="text-3xl font-display font-black text-black dark:text-white">{stats.totalVolunteers}</p>
           </div>
           <div className="p-5 rounded-xl border border-black/[0.06] dark:border-white/[0.06] bg-[#F8F9FA] dark:bg-[#111111]">
-            <p className="font-mono text-[10px] tracking-widest text-black/40 dark:text-white/40 uppercase mb-2">TODAY'S WORK</p>
+            <p className="font-mono text-[10px] tracking-widest text-black/40 dark:text-white/40 uppercase mb-2">TODAY&apos;S WORK</p>
             <p className="text-3xl font-display font-black text-black dark:text-white">{stats.submissionsToday}</p>
           </div>
           <div className="p-5 rounded-xl border border-black/[0.06] dark:border-white/[0.06] bg-[#F8F9FA] dark:bg-[#111111]">

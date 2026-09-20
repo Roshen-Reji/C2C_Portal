@@ -75,7 +75,7 @@ export default function DashboardPage() {
           {userName}.
         </h1>
         <p className="text-black/40 dark:text-white/40 mt-2 font-mono text-xs tracking-wider uppercase">
-          ROLE_NODE: <span className="text-black dark:text-white font-bold">{user?.role?.toUpperCase() || "STUDENT"}</span> // SYSTEM_ACCESS: GRANTED
+          ROLE_NODE: <span className="text-black dark:text-white font-bold">{user?.role?.toUpperCase() || "STUDENT"}</span> {"// SYSTEM_ACCESS: GRANTED"}
         </p>
       </div>
 

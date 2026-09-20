@@ -193,17 +193,26 @@ export const submitTask = mutation({
 
     const now = Date.now();
 
-    // Enforce lock
-    if (day.deadlineAt && now > day.deadlineAt) {
+    // "Late Submission" is enabled for a day if and only if a lateDeadlineAt window is configured.
+    // If it is not configured, late submissions are OFF and must be rejected outright once the
+    // proper deadline has passed — no submission record, no file/link save, no points of any kind.
+    const isPastDeadline = !!(day.deadlineAt && now > day.deadlineAt);
+
+    // Enforce lock BEFORE any read/write of the submissions or userProgress tables so that a
+    // rejected submission never creates or mutates a DB record.
+    if (isPastDeadline) {
       if (!day.lateDeadlineAt) {
+        // Late submission is disabled for this day: hard reject, no DB writes at all.
         throw new Error("SUBMISSION_DEADLINE_PASSED");
       } else if (now > day.lateDeadlineAt) {
+        // Late submission is enabled but even the late window has closed.
         throw new Error("SUBMISSIONS_PERMANENTLY_LOCKED");
       }
     }
 
-    // Determine if late (past proper submission deadline)
-    const isLate = day.deadlineAt && now > day.deadlineAt ? true : false;
+    // Determine if late (past proper submission deadline). At this point we know we are either
+    // before the deadline, or within a properly configured (and still open) late window.
+    const isLate = isPastDeadline;
     const hasTask = !!day.taskDescription;
     
     const currentUser = await ctx.db.get(userId);
