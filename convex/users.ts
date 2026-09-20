@@ -949,7 +949,7 @@ export const getBootcampCompletionReport = query({
       for (const day of activeDays) {
         const isDeptRestricted = day.targetDepartments && day.targetDepartments.length > 0;
         const countsForLeaderboard = !isDeptRestricted ||
-          !student.department || day.targetDepartments.includes(student.department);
+          !student.department || day.targetDepartments!.includes(student.department);
         if (!countsForLeaderboard) continue;
 
         const progress = progressDocs.find((p) => p.userId === student._id && p.dayId === day._id);
