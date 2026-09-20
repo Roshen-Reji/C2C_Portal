@@ -74,6 +74,19 @@ export const allPoints = mutation({
       // Calculate points across all active days (unlocked, or where user has completed work)
       for (const day of allDays) {
         if (day.deleted) continue;
+
+        // A day that targets specific departments only contributes to this
+        // student's total if it targets their CURRENT department — matching
+        // getLeaderboard/getUserPointsBreakdown/getBootcampCompletionReport
+        // (the BUG 4 fix). This was missing here, which caused this repair
+        // tool to treat a stale, over-counted totalPoints as already
+        // "correct" (no-op) whenever a student had ANY activity — even just
+        // an auto-marked attendance — on a day outside their department,
+        // masking real drift instead of fixing it.
+        const isDeptRestricted = day.targetDepartments && day.targetDepartments.length > 0;
+        const countsForTotal = !isDeptRestricted || !user.department || day.targetDepartments!.includes(user.department);
+        if (!countsForTotal) continue;
+
         const isUnlocked = unlockedDayIds.has(day._id);
         const progress = progressByDay.get(day._id);
         const submission = submissionsByDay.get(day._id);
