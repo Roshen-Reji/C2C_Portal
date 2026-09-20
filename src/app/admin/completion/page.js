@@ -16,6 +16,7 @@ export default function CompletionPage() {
   // Queries
   const currentUser = useQuery(api.users.current);
   const reportData = useQuery(api.users.getBootcampCompletionReport);
+  const volunteersOverview = useQuery(api.users.getVolunteersOverview);
   console.log("CompletionPage reportData:", reportData);
 
   // Criteria State
@@ -40,17 +41,22 @@ export default function CompletionPage() {
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
-  // Calculate distinct volunteer names for filtering
+  // Calculate distinct volunteer names for filtering. Includes every volunteer
+  // (from getVolunteersOverview), not just ones with at least one currently
+  // assigned student — otherwise a volunteer with no students assigned right
+  // now is invisible in this filter even though they're a real volunteer.
   const volunteersList = useMemo(() => {
-    if (!reportData?.report) return [];
     const names = new Set();
-    reportData.report.forEach(r => {
+    (reportData?.report || []).forEach(r => {
       if (r.assignedVolunteerName) {
         names.add(r.assignedVolunteerName);
       }
     });
+    (volunteersOverview || []).forEach(v => {
+      names.add(v.name || v.email || "Unnamed");
+    });
     return Array.from(names).sort();
-  }, [reportData]);
+  }, [reportData, volunteersOverview]);
 
   // Process and calculate eligibility for all students dynamically
   const processedReport = useMemo(() => {

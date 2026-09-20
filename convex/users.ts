@@ -431,17 +431,34 @@ export const getDashboardStats = query({
         .map((q) => q.dayId)
     );
 
-    const requirements = pastDeadlineDays.map(d => ({
-      dayId: d._id,
-      hasTask: !!d.taskDescription,
-      hasQuiz: daysWithQuiz.has(d._id)
-    }));
-
     const submissions = await ctx.db.query("submissions").collect();
     const progressDocs = await ctx.db.query("userProgress").collect();
 
+    // A day only counts toward a student's "active" requirement if it actually
+    // targets that student's department/year — otherwise every student would be
+    // required to also complete every other department's content to be "active",
+    // which is never satisfiable once more than one department exists. A student
+    // with no department/year set is not filtered on that axis (see the
+    // department-scoping fix applied to getLeaderboard/getUserPointsBreakdown/
+    // getBootcampCompletionReport for the same reasoning).
+    const dayAppliesToStudent = (day: typeof pastDeadlineDays[number], student: typeof students[number]) => {
+      const depOk = !day.targetDepartments || day.targetDepartments.length === 0 ||
+        !student.department || day.targetDepartments.includes(student.department);
+      const yearOk = !day.targetYears || day.targetYears.length === 0 ||
+        !student.year || day.targetYears.includes(student.year);
+      return depOk && yearOk;
+    };
+
     let activeStudents = 0;
     for (const student of students) {
+      const requirements = pastDeadlineDays
+        .filter((d) => dayAppliesToStudent(d, student))
+        .map(d => ({
+          dayId: d._id,
+          hasTask: !!d.taskDescription,
+          hasQuiz: daysWithQuiz.has(d._id)
+        }));
+
       let isFullyActive = true;
       for (const req of requirements) {
         if (req.hasTask) {
@@ -546,17 +563,30 @@ export const getVolunteersOverview = query({
 
     const allUsers = await ctx.db.query("users").collect();
     const volunteers = allUsers.filter(u => u.role === "volunteer");
-    
+
     const submissions = await ctx.db.query("submissions").collect();
-    
+    // Coding submissions are tracked in a separate table with their own status
+    // field — the admin Coding page counts a submission as pending when
+    // `!status || status === "Pending Review"` (see coding-submissions/page.js),
+    // so mirror that here. Without this, a volunteer's pending count only ever
+    // reflected task submissions and always showed 0 whenever pending work was
+    // exclusively coding reviews.
+    const codingSubmissions = await ctx.db.query("codingSubmissions").collect();
+
     return volunteers.map(vol => {
       const assignedStudents = allUsers.filter(u => u.assignedVolunteerId === vol._id);
       const studentIds = new Set(assignedStudents.map(s => s._id));
-      
+
       const volunteerSubmissions = submissions.filter(s => studentIds.has(s.userId));
-      const pendingReviews = volunteerSubmissions.filter(s => s.status === "Pending Review").length;
-      
-      const reviewsCompleted = submissions.filter(s => s.reviewedBy === vol._id).length;
+      const pendingTaskReviews = volunteerSubmissions.filter(s => s.status === "Pending Review").length;
+
+      const volunteerCodingSubmissions = codingSubmissions.filter(s => studentIds.has(s.userId));
+      const pendingCodingReviews = volunteerCodingSubmissions.filter(s => !s.status || s.status === "Pending Review").length;
+
+      const pendingReviews = pendingTaskReviews + pendingCodingReviews;
+
+      const reviewsCompleted = submissions.filter(s => s.reviewedBy === vol._id).length
+        + codingSubmissions.filter(s => s.reviewedBy === vol._id).length;
       return {
         ...vol,
         assignedStudentCount: assignedStudents.length,
