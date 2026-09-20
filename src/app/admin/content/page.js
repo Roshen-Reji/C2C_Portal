@@ -2,8 +2,8 @@
 
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, Reorder } from "framer-motion";
 import DayEditor from "./DayEditor";
 import WeekEditor from "./WeekEditor";
@@ -14,8 +14,10 @@ import WeekEditor from "./WeekEditor";
  *   weeks to view their days, and opens the DayEditor for a selected day.
  *   Volunteers are redirected to /admin/submissions.
  */
-export default function ContentPage() {
+function ContentPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const dayIdParam = searchParams.get("dayId");
   const currentUser = useQuery(api.users.current);
   
   if (currentUser === undefined) return null;
@@ -35,6 +37,15 @@ export default function ContentPage() {
   const [editingWeekId, setEditingWeekId] = useState(null);
   const [selectedDepartmentFilter, setSelectedDepartmentFilter] = useState("ALL");
   const [selectedYearFilter, setSelectedYearFilter] = useState("ALL");
+  
+  const targetDay = useQuery(api.content.getDay, dayIdParam ? { dayId: dayIdParam } : "skip");
+
+  useEffect(() => {
+    if (targetDay && dayIdParam) {
+      setSelectedWeek(targetDay.weekId);
+      setEditingDayId(targetDay._id);
+    }
+  }, [targetDay, dayIdParam]);
   
   const rawDays = useQuery(api.content.getDays, { weekId: selectedWeek === null ? undefined : selectedWeek });
   const days = rawDays || [];
@@ -263,7 +274,7 @@ export default function ContentPage() {
           ) : editingWeekId ? (
             <WeekEditor weekId={editingWeekId} onClose={() => setEditingWeekId(null)} />
           ) : editingDayId ? (
-            <DayEditor dayId={editingDayId} onClose={() => setEditingDayId(null)} />
+            <DayEditor dayId={editingDayId} onClose={() => { setEditingDayId(null); router.replace("/admin/content"); }} />
           ) : (
             <div className="space-y-2">
               {localDays.filter(day => {
@@ -317,5 +328,13 @@ export default function ContentPage() {
         </div>
       </div>
     </motion.div>
+  );
+}
+
+export default function ContentPage() {
+  return (
+    <Suspense fallback={null}>
+      <ContentPageContent />
+    </Suspense>
   );
 }

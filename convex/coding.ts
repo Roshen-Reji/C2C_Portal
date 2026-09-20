@@ -65,26 +65,38 @@ export const upsertCodingQuestion = mutation({
     await checkAdmin(ctx);
     const { questionId, ...data } = args;
 
-    let qId = questionId;
-    if (questionId) {
-      await ctx.db.patch(questionId, data);
-    } else {
-      qId = await ctx.db.insert("codingQuestions", data);
-    }
-
-    // Auto-calculate day codingPointsTotal if not already set or 0
     const day = await ctx.db.get(args.dayId);
-    if (day && (!day.codingPointsTotal || day.codingPointsTotal === 0)) {
+    if (!day) throw new Error("Day not found");
+
+    const codingPointsTotal = day.codingPointsTotal ?? 0;
+    const maxPoints = args.maxPoints ?? 10;
+
+    if (codingPointsTotal > 0) {
+      if (maxPoints > codingPointsTotal) {
+        throw new Error(
+          `Question points (${maxPoints}) cannot exceed the day's total coding points (${codingPointsTotal}).`
+        );
+      }
       const allTierQuestions = await ctx.db
         .query("codingQuestions")
         .withIndex("by_dayId_and_difficulty", (q) =>
           q.eq("dayId", args.dayId).eq("difficulty", args.difficulty)
         )
         .collect();
-      const tierTotal = allTierQuestions.reduce((sum, q) => sum + (q.maxPoints || 10), 0);
-      if (tierTotal > 0) {
-        await ctx.db.patch(args.dayId, { codingPointsTotal: tierTotal });
+      const otherQuestions = allTierQuestions.filter((q) => q._id !== questionId);
+      const tierTotal = otherQuestions.reduce((sum, q) => sum + (q.maxPoints || 10), 0);
+      if (tierTotal + maxPoints > codingPointsTotal) {
+        throw new Error(
+          `Total points for ${args.difficulty} tier (${tierTotal + maxPoints}) would exceed the day's maximum (${codingPointsTotal}).`
+        );
       }
+    }
+
+    let qId = questionId;
+    if (questionId) {
+      await ctx.db.patch(questionId, data);
+    } else {
+      qId = await ctx.db.insert("codingQuestions", data);
     }
 
     return qId;
