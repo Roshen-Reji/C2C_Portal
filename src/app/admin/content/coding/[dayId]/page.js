@@ -132,6 +132,17 @@ export default function AdminCodingManagementPage() {
       return;
     }
 
+    const maxPointsValue = parseInt(editingQuestion.maxPoints) || 10;
+    
+    // Calculate total points for the current difficulty tier excluding the current question being edited
+    const otherQuestions = currentQuestions.filter((q) => q._id !== editingQuestion.questionId);
+    const currentTierTotalPoints = otherQuestions.reduce((sum, q) => sum + (q.maxPoints || 10), 0);
+
+    if (currentTierTotalPoints + maxPointsValue > codingPointsTotal) {
+      alert(`Cannot save question. Total points for this tier (${currentTierTotalPoints + maxPointsValue}) would exceed the day's total maximum points (${codingPointsTotal}).`);
+      return;
+    }
+
     setIsSavingQuestion(true);
     try {
       await upsertQuestion({
@@ -142,7 +153,7 @@ export default function AdminCodingManagementPage() {
         description: editingQuestion.description.trim(),
         sampleInput: editingQuestion.sampleInput?.trim() || undefined,
         sampleOutput: editingQuestion.sampleOutput?.trim() || undefined,
-        maxPoints: parseInt(editingQuestion.maxPoints) || 10,
+        maxPoints: maxPointsValue,
         order: parseInt(editingQuestion.order) || 1,
       });
       setEditingQuestion(null);
@@ -176,15 +187,15 @@ export default function AdminCodingManagementPage() {
       <div className="max-w-5xl mx-auto">
         {/* Navigation Breadcrumb */}
         <div className="flex items-center gap-2 mb-6">
-          <Link
-            href="/admin/content"
+          <button
+            onClick={() => window.close()}
             className="font-mono text-[10px] uppercase tracking-widest text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white transition-colors flex items-center gap-1.5"
           >
             <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
               <path d="M10 13L5 8l5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
             </svg>
-            BACK_TO_CONTENT
-          </Link>
+            CLOSE_TAB
+          </button>
           <span className="text-black/20 dark:text-white/20 font-mono text-xs">/</span>
           <span className="font-mono text-[10px] uppercase tracking-widest text-black/60 dark:text-white/60">
             DAY_{day?.order || 0} // {day?.title}
@@ -237,14 +248,9 @@ export default function AdminCodingManagementPage() {
                 <span className="font-mono text-xs uppercase tracking-wider text-black/60 dark:text-white/60">
                   TOTAL_PTS:
                 </span>
-                <input
-                  type="number"
-                  min="0"
-                  max="1000"
-                  value={codingPointsTotal}
-                  onChange={(e) => setCodingPointsTotal(e.target.value)}
-                  className="w-20 border border-black/[0.12] dark:border-white/[0.12] rounded-lg px-2.5 py-1 font-mono text-sm text-center bg-white dark:bg-[#151515] text-black dark:text-white outline-none focus:border-black dark:focus:border-white"
-                />
+                <span className="font-mono text-sm font-bold px-2 py-1 bg-black/5 dark:bg-white/10 rounded-lg">
+                  {codingPointsTotal}
+                </span>
               </div>
 
               <div className="flex items-center gap-2">
