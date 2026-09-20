@@ -1,8 +1,17 @@
 import { mutation } from "./_generated/server";
+import { auth } from "./auth";
+
+async function checkAdmin(ctx: any) {
+  const userId = await auth.getUserId(ctx);
+  if (!userId) throw new Error("Unauthorized");
+  const user = await ctx.db.get(userId);
+  if (user?.role !== "admin") throw new Error("Requires admin role");
+}
 
 export const allPoints = mutation({
   args: {},
   handler: async (ctx) => {
+    await checkAdmin(ctx);
     const allUsers = await ctx.db.query("users").collect();
     let fixedCount = 0;
     
@@ -114,6 +123,7 @@ export const allPoints = mutation({
 export const fixNegativeScores = mutation({
   args: {},
   handler: async (ctx) => {
+    await checkAdmin(ctx);
     // Fix submissions with negative awardedScore
     const allSubmissions = await ctx.db.query("submissions").collect();
     let fixedCount = 0;
