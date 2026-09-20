@@ -48,14 +48,32 @@ export const allPoints = mutation({
         .collect();
       const descSubmissionsByDay = new Map(descSubmissions.map(s => [s.dayId, s]));
 
+      const codingSubs = await ctx.db.query("codingSubmissions")
+        .withIndex("by_userId_and_dayId", q => q.eq("userId", user._id))
+        .collect();
+      // Sum scored coding points by day
+      const codingPointsByDay = new Map();
+      for (const cs of codingSubs) {
+        if (cs.isScored && cs.pointsAwarded !== undefined && cs.pointsAwarded > 0) {
+          codingPointsByDay.set(cs.dayId, (codingPointsByDay.get(cs.dayId) || 0) + cs.pointsAwarded);
+        }
+      }
+
+      const unlockedDayIds = new Set(unlockedDays.map(d => d._id));
       let actualTotal = 0;
 
-      // We only want to calculate points for days that exist and are unlocked
-      for (const day of unlockedDays) {
-
+      // Calculate points across all active days (unlocked, or where user has completed work)
+      for (const day of allDays) {
+        if (day.deleted) continue;
+        const isUnlocked = unlockedDayIds.has(day._id);
         const progress = progressByDay.get(day._id);
         const submission = submissionsByDay.get(day._id);
         const descSub = descSubmissionsByDay.get(day._id);
+        const codingPts = codingPointsByDay.get(day._id) || 0;
+
+        if (!isUnlocked && !progress?.quizCompleted && !submission?.pointsAwarded && !descSub?.pointsAwarded && codingPts === 0 && !progress?.attendanceMarked) {
+          continue;
+        }
 
         let quizPoints = 0;
         if (progress && progress.quizCompleted && progress.quizScore !== undefined) {
@@ -80,7 +98,7 @@ export const allPoints = mutation({
           }
         }
 
-        actualTotal += quizPoints + taskPoints + attendancePoints;
+        actualTotal += quizPoints + taskPoints + attendancePoints + codingPts;
       }
       
       if (user.totalPoints !== actualTotal) {

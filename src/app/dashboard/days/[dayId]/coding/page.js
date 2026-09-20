@@ -354,14 +354,35 @@ export default function StudentCodingPage() {
           <div className="mb-10 text-center md:text-left">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[10px] uppercase tracking-wider mb-3">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              PRACTICE_MODE // ZERO_MARKS_AWARDED
+              CODING_ROUND {day?.codingPointsTotal ? `// ${day.codingPointsTotal} PTS MAX` : "// SCORED"}
             </div>
             <h1 className="font-display font-black text-3xl md:text-4xl uppercase tracking-tight text-black dark:text-white">
               Choose Difficulty Level
             </h1>
             <p className="font-mono text-xs md:text-sm text-black/60 dark:text-white/60 mt-2 max-w-2xl leading-relaxed">
-              Coding challenges do not carry any grades or points. They are designed for hands-on practice, problem-solving mastery, and immediate AI code reviews. Choose the tier you want to conquer for Day {day.order || 1}.
+              Your <strong>first attempted tier</strong> is scored — the admin will review your code and assign points. You can attempt other tiers for extra practice, but only the first tier counts toward your score.
             </p>
+            {existingSubmissions && existingSubmissions.length > 0 && (() => {
+              const scoredSubs = existingSubmissions.filter(s => s.isScored);
+              if (scoredSubs.length > 0) {
+                const scoredDiff = scoredSubs[0].difficulty;
+                const totalAwarded = scoredSubs.reduce((acc, s) => acc + (s.pointsAwarded || 0), 0);
+                const anyReviewed = scoredSubs.some(s => s.status === "Reviewed");
+                return (
+                  <div className="mt-3 p-3 rounded-lg border border-emerald-200 dark:border-emerald-800/30 bg-emerald-50 dark:bg-emerald-900/10 inline-flex items-center gap-2">
+                    <svg className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" viewBox="0 0 16 16" fill="none">
+                      <path d="M3 8l4 4 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
+                    <p className="font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
+                      SCORED_TIER: <strong>{scoredDiff.toUpperCase()}</strong>
+                      {anyReviewed && ` • POINTS: ${totalAwarded}`}
+                      {!anyReviewed && " • PENDING_REVIEW"}
+                    </p>
+                  </div>
+                );
+              }
+              return null;
+            })()}
           </div>
 
           {/* Difficulty Cards */}
@@ -591,13 +612,13 @@ export default function StudentCodingPage() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <span className="font-mono text-[9px] uppercase tracking-widest px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold mb-2 inline-block">
-                  PRACTICE_ROUND_COMPLETED // {selectedDifficulty.toUpperCase()}
+                  {selectedDifficulty.toUpperCase()} // SUBMITTED FOR REVIEW
                 </span>
                 <h1 className="font-display font-black text-2xl md:text-3xl uppercase tracking-tight text-black dark:text-white mt-1">
-                  AI Feedback & Code Evaluation
+                  AI Feedback & Submission Status
                 </h1>
                 <p className="font-mono text-xs text-black/60 dark:text-white/60 mt-1">
-                  Remember: Coding rounds carry 0 marks — this review is purely for your skill enhancement and mentorship.
+                  Your solutions have been recorded and sent for admin review. Scored tiers will receive graded points upon review.
                 </p>
               </div>
               <div className="flex items-center gap-3 shrink-0">
@@ -650,9 +671,26 @@ export default function StudentCodingPage() {
                           {q.title}
                         </h4>
                       </div>
-                      <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-black/5 dark:bg-white/10 text-black/60 dark:text-white/60">
-                        {langToShow}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {sub?.isScored ? (
+                          <span className={`font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded font-bold ${
+                            sub.status === "Reviewed"
+                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                              : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                          }`}>
+                            {sub.status === "Reviewed"
+                              ? `${sub.pointsAwarded ?? 0} / ${q.maxPoints || 10} PTS`
+                              : `PENDING REVIEW (${q.maxPoints || 10} PTS MAX)`}
+                          </span>
+                        ) : (
+                          <span className="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded bg-black/5 dark:bg-white/10 text-black/40 dark:text-white/40 font-semibold">
+                            PRACTICE // UNSCORED
+                          </span>
+                        )}
+                        <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-black/5 dark:bg-white/10 text-black/60 dark:text-white/60">
+                          {langToShow}
+                        </span>
+                      </div>
                     </div>
 
                     <pre className="p-4 rounded-lg bg-black/[0.04] dark:bg-black text-[12px] font-mono text-black/80 dark:text-white/80 overflow-x-auto border border-black/[0.06] dark:border-white/[0.06]">
@@ -835,15 +873,20 @@ export default function StudentCodingPage() {
                 <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-black/40 dark:text-white/40">
                   PROBLEM {activeQuestionIndex + 1} OF {questions.length}
                 </span>
-                <span
-                  className={`font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded ${
-                    savedStatus[activeQuestion?._id]
-                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold"
-                      : "bg-black/5 dark:bg-white/10 text-black/40 dark:text-white/40"
-                  }`}
-                >
-                  {savedStatus[activeQuestion?._id] ? "SAVED ✓" : "UNSAVED DRAFT"}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold">
+                    {activeQuestion?.maxPoints || 10} PTS
+                  </span>
+                  <span
+                    className={`font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded ${
+                      savedStatus[activeQuestion?._id]
+                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold"
+                        : "bg-black/5 dark:bg-white/10 text-black/40 dark:text-white/40"
+                    }`}
+                  >
+                    {savedStatus[activeQuestion?._id] ? "SAVED ✓" : "UNSAVED DRAFT"}
+                  </span>
+                </div>
               </div>
 
               {/* Title */}
