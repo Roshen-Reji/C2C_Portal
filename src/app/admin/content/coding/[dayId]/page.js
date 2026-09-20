@@ -24,28 +24,10 @@ export default function AdminCodingManagementPage() {
   const [activeTab, setActiveTab] = useState("beginner");
   const [timerEnabled, setTimerEnabled] = useState(false);
   const [timerMinutes, setTimerMinutes] = useState(30);
-  const [codingPointsTotal, setCodingPointsTotal] = useState(0);
   const [isSavingConfig, setIsSavingConfig] = useState(false);
   const [configSaved, setConfigSaved] = useState(false);
 
-  // Form state for creating/editing a question
-  const [editingQuestion, setEditingQuestion] = useState(null); // null when not editing
-  const [isSavingQuestion, setIsSavingQuestion] = useState(false);
-
-  useEffect(() => {
-    if (config) {
-      setTimerEnabled(config.timerEnabled || false);
-      if (config.timerDuration) {
-        setTimerMinutes(Math.round(config.timerDuration / 60));
-      }
-    }
-  }, [config]);
-
-  useEffect(() => {
-    if (day) {
-      setCodingPointsTotal(day.codingPointsTotal || 0);
-    }
-  }, [day]);
+  const codingPointsTotal = day?.codingPointsTotal || 0;
 
   if (currentUser === undefined || day === undefined) {
     return (
@@ -67,6 +49,19 @@ export default function AdminCodingManagementPage() {
     );
   }
 
+  // Form state for creating/editing a question
+  const [editingQuestion, setEditingQuestion] = useState(null);
+  const [isSavingQuestion, setIsSavingQuestion] = useState(false);
+
+  useEffect(() => {
+    if (config) {
+      setTimerEnabled(config.timerEnabled || false);
+      if (config.timerDuration) {
+        setTimerMinutes(Math.round(config.timerDuration / 60));
+      }
+    }
+  }, [config]);
+
   const beginnerQuestions = allQuestions.filter((q) => q.difficulty === "beginner");
   const intermediateQuestions = allQuestions.filter((q) => q.difficulty === "intermediate");
   const advancedQuestions = allQuestions.filter((q) => q.difficulty === "advanced");
@@ -78,26 +73,45 @@ export default function AdminCodingManagementPage() {
       ? intermediateQuestions
       : advancedQuestions;
 
-  const handleSaveConfig = async () => {
+  const currentTierAllocatedPoints = currentQuestions.reduce(
+    (sum, q) => sum + (q.maxPoints || 10),
+    0
+  );
+  const remainingTierPoints = Math.max(0, codingPointsTotal - currentTierAllocatedPoints);
+  const isTierBudgetFull = codingPointsTotal > 0 && currentTierAllocatedPoints >= codingPointsTotal;
+
+  const otherQuestions = currentQuestions.filter((q) => q._id !== editingQuestion?.questionId);
+  const otherQuestionsPoints = otherQuestions.reduce((sum, q) => sum + (q.maxPoints || 10), 0);
+  const maxAllowedForEditingQuestion = Math.max(1, codingPointsTotal - otherQuestionsPoints);
+
+  const handleSaveTimerConfig = async () => {
     setIsSavingConfig(true);
     try {
       await saveConfig({
         dayId,
         timerEnabled,
         timerDuration: timerEnabled ? (parseInt(timerMinutes) || 30) * 60 : undefined,
-        codingPointsTotal: Math.max(0, parseInt(codingPointsTotal) || 0),
       });
       setConfigSaved(true);
       setTimeout(() => setConfigSaved(false), 2000);
     } catch (err) {
       console.error(err);
-      alert("Failed to save timer config.");
+      alert("Failed to save timer settings: " + (err.message || "Unknown error"));
     } finally {
       setIsSavingConfig(false);
     }
   };
 
   const handleStartAddQuestion = () => {
+    if (codingPointsTotal <= 0) {
+      alert("Total coding points for this round is 0. Please return to the Day Editor to assign total points before adding questions.");
+      return;
+    }
+    const available = codingPointsTotal - currentTierAllocatedPoints;
+    if (available <= 0) {
+      alert(`Cannot add more questions. All ${codingPointsTotal} points for ${activeTab.toUpperCase()} challenges have already been allocated.`);
+      return;
+    }
     setEditingQuestion({
       questionId: undefined,
       dayId,
@@ -106,7 +120,7 @@ export default function AdminCodingManagementPage() {
       description: "",
       sampleInput: "",
       sampleOutput: "",
-      maxPoints: 10,
+      maxPoints: Math.min(10, available),
       order: currentQuestions.length + 1,
     });
   };
@@ -132,14 +146,24 @@ export default function AdminCodingManagementPage() {
       return;
     }
 
-    const maxPointsValue = parseInt(editingQuestion.maxPoints) || 10;
-    
-    // Calculate total points for the current difficulty tier excluding the current question being edited
-    const otherQuestions = currentQuestions.filter((q) => q._id !== editingQuestion.questionId);
-    const currentTierTotalPoints = otherQuestions.reduce((sum, q) => sum + (q.maxPoints || 10), 0);
+    if (codingPointsTotal <= 0) {
+      alert("Total coding points for this day is 0. Please return to the Day Editor to set total points.");
+      return;
+    }
 
-    if (currentTierTotalPoints + maxPointsValue > codingPointsTotal) {
-      alert(`Cannot save question. Total points for this tier (${currentTierTotalPoints + maxPointsValue}) would exceed the day's total maximum points (${codingPointsTotal}).`);
+    const maxPointsValue = parseInt(editingQuestion.maxPoints);
+    if (isNaN(maxPointsValue) || maxPointsValue <= 0) {
+      alert("Question points must be at least 1.");
+      return;
+    }
+    
+    // Calculate points allocated to other questions in this tier
+    const others = currentQuestions.filter((q) => q._id !== editingQuestion.questionId);
+    const othersPoints = others.reduce((sum, q) => sum + (q.maxPoints || 10), 0);
+    const maxAllowed = codingPointsTotal - othersPoints;
+
+    if (maxPointsValue > maxAllowed) {
+      alert(`Cannot save question. Setting ${maxPointsValue} PTS would make the total for ${activeTab.toUpperCase()} (${othersPoints + maxPointsValue} PTS) exceed the day's total maximum (${codingPointsTotal} PTS).\n\nMaximum points available for this question: ${maxAllowed} PTS.`);
       return;
     }
 
@@ -159,7 +183,7 @@ export default function AdminCodingManagementPage() {
       setEditingQuestion(null);
     } catch (err) {
       console.error(err);
-      alert("Failed to save question.");
+      alert("Failed to save question: " + (err.message || "Unknown error"));
     } finally {
       setIsSavingQuestion(false);
     }
@@ -186,20 +210,34 @@ export default function AdminCodingManagementPage() {
     <div className="min-h-screen bg-white dark:bg-[#070707] text-black dark:text-white p-6 md:p-12">
       <div className="max-w-5xl mx-auto">
         {/* Navigation Breadcrumb */}
-        <div className="flex items-center gap-2 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push(`/admin/content?dayId=${dayId}`)}
+              className="font-mono text-xs uppercase tracking-wider text-black/70 dark:text-white/70 hover:text-black dark:hover:text-white transition-colors flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5 font-semibold"
+            >
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+                <path d="M10 13L5 8l5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+              <span>BACK_TO_DAY_EDITOR</span>
+            </button>
+            <span className="text-black/20 dark:text-white/20 font-mono text-xs">/</span>
+            <span className="font-mono text-[10px] uppercase tracking-widest text-black/60 dark:text-white/60">
+              DAY_{day?.order || 0} // {day?.title}
+            </span>
+          </div>
+
           <button
-            onClick={() => window.close()}
-            className="font-mono text-[10px] uppercase tracking-widest text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white transition-colors flex items-center gap-1.5"
+            type="button"
+            onClick={() => router.push(`/admin/content?dayId=${dayId}`)}
+            className="font-mono text-[10px] uppercase tracking-wider px-3.5 py-1.5 rounded-lg bg-black dark:bg-white text-white dark:text-black hover:bg-black/85 dark:hover:bg-white/85 transition-colors flex items-center gap-1.5 font-bold"
           >
+            <span>DONE_EDITING</span>
             <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
-              <path d="M10 13L5 8l5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M13.5 4.5l-7 7-3.5-3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
             </svg>
-            CLOSE_TAB
           </button>
-          <span className="text-black/20 dark:text-white/20 font-mono text-xs">/</span>
-          <span className="font-mono text-[10px] uppercase tracking-widest text-black/60 dark:text-white/60">
-            DAY_{day?.order || 0} // {day?.title}
-          </span>
         </div>
 
         {/* Page Header */}
@@ -229,27 +267,27 @@ export default function AdminCodingManagementPage() {
           </div>
         </div>
 
-        {/* Round Configuration Card (Timer & Points) */}
-        <div className="mb-8 p-5 rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-[#F8F9FA] dark:bg-[#0f0f0f]">
+        {/* Round Configuration Card (Timer & Points Info) */}
+        <div className="mb-6 p-5 rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-[#F8F9FA] dark:bg-[#0f0f0f]">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
               <p className="font-mono text-[9px] tracking-[0.3em] text-black/40 dark:text-white/40 uppercase mb-0.5">
                 ROUND_SETTINGS
               </p>
               <h2 className="font-mono text-sm font-bold text-black dark:text-white uppercase tracking-wider">
-                Timer & Total Round Points
+                Timer & Total Points Overview
               </h2>
               <p className="font-mono text-[10px] text-black/40 dark:text-white/40 mt-0.5">
-                Configure countdown timer and maximum points allocated for this coding round.
+                Total points are set in Day Editor. Configure countdown timer below.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-black/5 dark:bg-white/10 border border-black/5 dark:border-white/5">
                 <span className="font-mono text-xs uppercase tracking-wider text-black/60 dark:text-white/60">
-                  TOTAL_PTS:
+                  DAY_MAX_POINTS:
                 </span>
-                <span className="font-mono text-sm font-bold px-2 py-1 bg-black/5 dark:bg-white/10 rounded-lg">
-                  {codingPointsTotal}
+                <span className="font-mono text-sm font-bold text-black dark:text-white">
+                  {codingPointsTotal} PTS
                 </span>
               </div>
 
@@ -288,15 +326,36 @@ export default function AdminCodingManagementPage() {
 
               <button
                 type="button"
-                onClick={handleSaveConfig}
+                onClick={handleSaveTimerConfig}
                 disabled={isSavingConfig}
                 className="font-mono text-[9px] uppercase tracking-wider px-3.5 py-1.5 rounded bg-black dark:bg-white text-white dark:text-black hover:bg-black/80 dark:hover:bg-white/80 transition-colors disabled:opacity-50"
               >
-                {configSaved ? "SAVED!" : isSavingConfig ? "SAVING..." : "SAVE_CONFIG"}
+                {configSaved ? "SAVED!" : isSavingConfig ? "SAVING..." : "SAVE_TIMER"}
               </button>
             </div>
           </div>
         </div>
+
+        {/* Warning if Day Coding Points is 0 */}
+        {codingPointsTotal === 0 && (
+          <div className="mb-6 p-4 rounded-xl border border-amber-300 dark:border-amber-700/50 bg-amber-50 dark:bg-amber-950/20 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <svg className="w-5 h-5 shrink-0 text-amber-600 dark:text-amber-400" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+              </svg>
+              <p className="font-mono text-xs">
+                Total coding points for this day is currently <strong>0</strong>. Return to Day Editor to set points before adding questions.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => router.push(`/admin/content?dayId=${dayId}`)}
+              className="font-mono text-[10px] uppercase tracking-wider px-3 py-1.5 rounded bg-amber-600 text-white hover:bg-amber-700 transition-colors shrink-0"
+            >
+              SET_POINTS_IN_DAY_EDITOR
+            </button>
+          </div>
+        )}
 
         {/* Difficulty Tabs */}
         <div className="flex border-b border-black/[0.08] dark:border-white/[0.08] mb-6 gap-2">
@@ -337,14 +396,35 @@ export default function AdminCodingManagementPage() {
         </div>
 
         {/* Difficulty Tier Action Bar */}
-        <div className="flex items-center justify-between mb-6">
-          <p className="font-mono text-xs uppercase tracking-widest text-black/50 dark:text-white/50">
-            {activeTab.toUpperCase()}_CHALLENGES ({currentQuestions.length})
-          </p>
+        {/* Difficulty Tier Points Budget & Action Bar */}
+        <div className="mb-6 p-4 rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#0c0c0c] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-mono text-xs uppercase tracking-wider font-bold text-black dark:text-white">
+              {activeTab.toUpperCase()}_CHALLENGES ({currentQuestions.length})
+            </span>
+            <span className="text-black/20 dark:text-white/20 font-mono text-xs">|</span>
+            <span className="font-mono text-xs uppercase text-black/60 dark:text-white/60">
+              BUDGET:
+            </span>
+            <span className="font-mono text-xs px-2.5 py-0.5 rounded bg-black/5 dark:bg-white/10 font-bold">
+              {currentTierAllocatedPoints} / {codingPointsTotal} PTS
+            </span>
+            {isTierBudgetFull ? (
+              <span className="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded bg-green-500/10 text-green-600 dark:text-green-400 font-bold">
+                TIER BUDGET FULL
+              </span>
+            ) : (
+              <span className="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                {remainingTierPoints} PTS AVAILABLE
+              </span>
+            )}
+          </div>
           <button
             type="button"
             onClick={handleStartAddQuestion}
-            className="font-mono text-[10px] uppercase tracking-wider px-4 py-2 rounded-lg bg-black dark:bg-white text-white dark:text-black hover:bg-black/85 dark:hover:bg-white/85 transition-colors flex items-center gap-2"
+            disabled={codingPointsTotal === 0 || isTierBudgetFull}
+            className="font-mono text-[10px] uppercase tracking-wider px-4 py-2 rounded-lg bg-black dark:bg-white text-white dark:text-black hover:bg-black/85 dark:hover:bg-white/85 transition-colors flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+            title={isTierBudgetFull ? "All points for this tier have been allocated" : codingPointsTotal === 0 ? "Set total points in Day Editor first" : "Add question"}
           >
             <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
               <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
@@ -434,12 +514,12 @@ export default function AdminCodingManagementPage() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
                     <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">
-                      MAX_POINTS
+                      POINTS (MAX: {maxAllowedForEditingQuestion} PTS) *
                     </label>
                     <input
                       type="number"
                       min="1"
-                      max="100"
+                      max={maxAllowedForEditingQuestion}
                       placeholder="10"
                       value={editingQuestion.maxPoints}
                       onChange={(e) =>
@@ -447,6 +527,9 @@ export default function AdminCodingManagementPage() {
                       }
                       className={fieldClass}
                     />
+                    <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mt-1">
+                      Available for this question: {maxAllowedForEditingQuestion} PTS (Round total: {codingPointsTotal} PTS)
+                    </p>
                   </div>
                   <div>
                     <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">
@@ -599,6 +682,23 @@ export default function AdminCodingManagementPage() {
             ))}
           </div>
         )}
+
+        {/* Footer Return Action */}
+        <div className="mt-12 pt-6 border-t border-black/[0.08] dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <p className="font-mono text-xs text-black/50 dark:text-white/50">
+            Finished configuring questions? Return to Day Editor to continue or save other day content.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push(`/admin/content?dayId=${dayId}`)}
+            className="font-mono text-[10px] uppercase tracking-wider px-5 py-2.5 rounded-lg bg-black dark:bg-white text-white dark:text-black hover:bg-black/85 dark:hover:bg-white/85 transition-colors flex items-center gap-2 font-bold shrink-0"
+          >
+            <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+              <path d="M10 13L5 8l5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+            RETURN_TO_DAY_EDITOR
+          </button>
+        </div>
       </div>
     </div>
   );

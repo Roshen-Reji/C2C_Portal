@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { uploadQuizImage, deleteQuizImage } from "../../../lib/supabase";
 
@@ -58,6 +59,8 @@ export default function DayEditor({ dayId, onClose }) {
   const [attendanceFeedbackQuestion, setAttendanceFeedbackQuestion] = useState("Share your thoughts on today's session to mark your attendance.");
   const [codingEnabled, setCodingEnabled] = useState(false);
   const [codingPointsTotal, setCodingPointsTotal] = useState(0);
+  const [isOpeningCoding, setIsOpeningCoding] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     if (day) {
@@ -152,11 +155,33 @@ export default function DayEditor({ dayId, onClose }) {
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
+      return true;
     } catch (e) {
       console.error(e);
       alert("Failed to save.");
+      return false;
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleManageCodingQuestions = async () => {
+    if (!codingEnabled) {
+      alert("Please enable the coding round toggle first.");
+      return;
+    }
+    const pointsNum = parseInt(codingPointsTotal);
+    if (isNaN(pointsNum) || pointsNum <= 0) {
+      alert("Please enter a valid Total Coding Points value (greater than 0) before managing questions.");
+      return;
+    }
+
+    setIsOpeningCoding(true);
+    const success = await handleSave();
+    if (success) {
+      router.push(`/admin/content/coding/${dayId}`);
+    } else {
+      setIsOpeningCoding(false);
     }
   };
 
@@ -815,17 +840,17 @@ export default function DayEditor({ dayId, onClose }) {
               <p className="font-mono text-[9px] text-black/50 dark:text-white/50">
                 Configure timer and add challenges per difficulty tier.
               </p>
-              <a
-                href={`/admin/content/coding/${dayId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-mono text-[9px] uppercase tracking-wider px-3.5 py-1.5 rounded bg-black dark:bg-white text-white dark:text-black hover:bg-black/80 dark:hover:bg-white/80 transition-colors flex items-center gap-1.5"
+              <button
+                type="button"
+                onClick={handleManageCodingQuestions}
+                disabled={isOpeningCoding || isSaving}
+                className="font-mono text-[9px] uppercase tracking-wider px-3.5 py-1.5 rounded bg-black dark:bg-white text-white dark:text-black hover:bg-black/80 dark:hover:bg-white/80 transition-colors flex items-center gap-1.5 disabled:opacity-50"
               >
-                <span>MANAGE_CODING_QUESTIONS</span>
+                <span>{isOpeningCoding ? "SAVING & OPENING..." : "MANAGE_CODING_QUESTIONS"}</span>
                 <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
                   <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
-              </a>
+              </button>
             </div>
           </div>
         )}

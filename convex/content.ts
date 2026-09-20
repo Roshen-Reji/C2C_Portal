@@ -452,8 +452,18 @@ export const saveQuizResult = mutation({
       const isBrowsingYear = day.targetYears && day.targetYears.length > 0 && user?.year && !day.targetYears.includes(user.year);
       const isBrowsing = isBrowsingDept || isBrowsingYear;
       if (user && !isBrowsing) {
-        // Award points based on the number of correct answers (score) + attendance points if enabled
-        const pointsToAdd = args.score + attendancePts;
+        // Calculate points proportionally if day has quizPointsOnTime
+        let quizPointsEarned = args.score;
+        const isLate = day.deadlineAt && Date.now() > day.deadlineAt;
+        const maxPoints = (isLate && day.quizPointsLate !== undefined) 
+          ? day.quizPointsLate 
+          : day.quizPointsOnTime;
+          
+        if (maxPoints !== undefined && maxPoints > 0 && args.total > 0) {
+          quizPointsEarned = Math.round((args.score / args.total) * maxPoints);
+        }
+
+        const pointsToAdd = quizPointsEarned + attendancePts;
         await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + pointsToAdd });
       }
     }
@@ -609,9 +619,10 @@ export const submitQuizAnswer = mutation({
     }
 
     const state = existing.quizState;
-    const isMultiSection = !!quiz.sections && state.activeSectionIndex !== undefined;
+    const activeSectionIndex = state.activeSectionIndex ?? 0;
+    const isMultiSection = !!quiz.sections && quiz.sections.length > 0;
     const questionsList = isMultiSection 
-      ? quiz.sections![state.activeSectionIndex!].questions 
+      ? quiz.sections![activeSectionIndex]?.questions 
       : quiz.questions;
       
     if (!questionsList) return null;
@@ -621,7 +632,7 @@ export const submitQuizAnswer = mutation({
 
     const timeElapsed = Date.now() - state.currentQuestionStartTime;
     // Buffer of 5s to account for network latency
-    const sectionTimeLimit = isMultiSection ? quiz.sections![state.activeSectionIndex!].timeLimit : undefined;
+    const sectionTimeLimit = isMultiSection ? quiz.sections![activeSectionIndex]?.timeLimit : undefined;
     const effectiveTimeLimit = sectionTimeLimit ?? quiz.timeLimit;
     const timeLimitMs = effectiveTimeLimit ? effectiveTimeLimit * 1000 : Infinity;
     
@@ -650,14 +661,13 @@ export const submitQuizAnswer = mutation({
       let newlyCompletedSections: number[] = existing.completedSections || [];
       
       if (isMultiSection) {
-        if (!newlyCompletedSections.includes(state.activeSectionIndex!)) {
-           newlyCompletedSections.push(state.activeSectionIndex!);
+        if (!newlyCompletedSections.includes(activeSectionIndex)) {
+           newlyCompletedSections.push(activeSectionIndex);
         }
         isFullyCompleted = newlyCompletedSections.length === quiz.sections!.length;
       } else {
-        const secIdx = state.activeSectionIndex ?? 0;
-        if (!newlyCompletedSections.includes(secIdx)) {
-          newlyCompletedSections.push(secIdx);
+        if (!newlyCompletedSections.includes(activeSectionIndex)) {
+          newlyCompletedSections.push(activeSectionIndex);
         }
         isFullyCompleted = true;
       }
@@ -673,7 +683,20 @@ export const submitQuizAnswer = mutation({
       const isBrowsingYear = day?.targetYears && day.targetYears.length > 0 && user?.year && !day.targetYears.includes(user.year);
       const isBrowsing = isBrowsingDept || isBrowsingYear;
       if (!existing.quizCompleted && isFullyCompleted && user && !isBrowsing) {
-        await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + newQuizScore + attendanceToAdd });
+        const quizTotalQuestions = (existing.quizTotal || 0) + questionsList.length;
+        let quizPointsEarned = newQuizScore;
+        
+        // Calculate proportional points if defined in day
+        const isLate = day?.deadlineAt && Date.now() > day.deadlineAt;
+        const maxPoints = (isLate && day?.quizPointsLate !== undefined) 
+          ? day.quizPointsLate 
+          : day?.quizPointsOnTime;
+          
+        if (maxPoints !== undefined && maxPoints > 0 && quizTotalQuestions > 0) {
+          quizPointsEarned = Math.round((newQuizScore / quizTotalQuestions) * maxPoints);
+        }
+        
+        await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + quizPointsEarned + attendanceToAdd });
       }
 
       await ctx.db.patch(existing._id, {
@@ -696,7 +719,7 @@ export const submitQuizAnswer = mutation({
       return { finished: true, score: newScore, selections: newSelections, isFullyCompleted };
     } else {
       const newState = {
-        activeSectionIndex: state.activeSectionIndex,
+        activeSectionIndex: activeSectionIndex,
         currentIndex: state.currentIndex + 1,
         score: newScore,
         selections: newSelections,
