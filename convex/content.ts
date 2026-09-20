@@ -549,6 +549,25 @@ export const startOrResumeQuiz = mutation({
       throw new Error("Quiz is locked. The late deadline has passed.");
     }
 
+    // Validate the requested section actually has questions before creating
+    // any state for it — otherwise a student could start (and the frontend
+    // would render blank for) a section an admin added but never populated
+    // with questions. The frontend already filters these out of the day
+    // view, but this guards the mutation itself against any other path
+    // reaching it (a stale link, a race with an admin edit, etc).
+    const quiz = await ctx.db
+      .query("quizzes")
+      .withIndex("by_dayId", (q) => q.eq("dayId", args.dayId))
+      .first();
+    if (quiz) {
+      const targetQuestions = quiz.sections && args.sectionIndex !== undefined
+        ? quiz.sections[args.sectionIndex]?.questions
+        : quiz.questions;
+      if (!targetQuestions || targetQuestions.length === 0) {
+        throw new Error("QUIZ_SECTION_EMPTY");
+      }
+    }
+
     let existing = await ctx.db
       .query("userProgress")
       .withIndex("by_userId_dayId", (q) => q.eq("userId", userId).eq("dayId", args.dayId))

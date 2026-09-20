@@ -158,10 +158,20 @@ export default function DayViewerPage() {
   
   const videoId = getYouTubeId(day.videoUrl);
   
-  const sectionsToRender = quiz?.sections?.length > 0 
-    ? quiz.sections 
-    : (quiz?.questions?.length > 0 
-      ? [{ title: quiz.isComprehensive ? "Comprehensive Quiz" : "Quiz", type: quiz.isComprehensive ? "comprehensive" : "normal", questions: quiz.questions }] 
+  // Sections with no questions are excluded from view — an admin can add a
+  // section via "+ NORMAL_QUIZ"/"+ COMPREHENSIVE_QUIZ" and save before
+  // populating it, which previously still showed a "Knowledge Check" link
+  // that led to a blank quiz page. Each entry keeps its ORIGINAL index into
+  // quiz.sections (sectionIndex) rather than its position in this filtered
+  // list — completedSections, the ?section= URL param, and the quiz page
+  // itself all index into the unfiltered quiz.sections array, so using a
+  // re-numbered position here would link to the wrong section.
+  const sectionsToRender = quiz?.sections?.length > 0
+    ? quiz.sections
+        .map((s, sectionIndex) => ({ ...s, sectionIndex }))
+        .filter((s) => s.questions && s.questions.length > 0)
+    : (quiz?.questions?.length > 0
+      ? [{ title: quiz.isComprehensive ? "Comprehensive Quiz" : "Quiz", type: quiz.isComprehensive ? "comprehensive" : "normal", questions: quiz.questions, sectionIndex: 0 }]
       : []);
   const hasQuiz = sectionsToRender.length > 0;
   const hasTask = !!day.taskDescription;
@@ -305,11 +315,12 @@ export default function DayViewerPage() {
             {/* 5. Quizzes */}
             {hasQuiz && !isLockedBefore && (
               <div className="space-y-4">
-                {sectionsToRender.map((section, idx) => {
-                  const isCompleted = !!progress?.quizCompleted || !!progress?.completedSections?.includes(idx);
+                {sectionsToRender.map((section) => {
+                  const sIdx = section.sectionIndex;
+                  const isCompleted = !!progress?.quizCompleted || !!progress?.completedSections?.includes(sIdx);
                   if (isCompleted) {
                     return (
-                      <div key={idx} className="flex items-center justify-between p-5 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-[#F8F9FA] dark:bg-[#111111] opacity-70">
+                      <div key={sIdx} className="flex items-center justify-between p-5 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-[#F8F9FA] dark:bg-[#111111] opacity-70">
                         <div>
                           <p className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-1">
                             KNOWLEDGE_CHECK // {section.type.toUpperCase()}
@@ -325,10 +336,10 @@ export default function DayViewerPage() {
                       </div>
                     );
                   }
-                  
+
                   if (isLockedAfter) {
                     return (
-                      <div key={idx} className="flex items-center justify-between p-5 border border-red-200 dark:border-red-900/30 rounded-xl bg-red-50/50 dark:bg-red-900/10 opacity-70">
+                      <div key={sIdx} className="flex items-center justify-between p-5 border border-red-200 dark:border-red-900/30 rounded-xl bg-red-50/50 dark:bg-red-900/10 opacity-70">
                         <div>
                           <p className="font-mono text-[9px] tracking-[0.3em] text-red-600/50 dark:text-red-400/50 uppercase mb-1">
                             KNOWLEDGE_CHECK // {section.type.toUpperCase()}
@@ -347,8 +358,8 @@ export default function DayViewerPage() {
 
                   return (
                     <Link
-                      key={idx}
-                      href={`/dashboard/days/${dayId}/quiz?section=${idx}`}
+                      key={sIdx}
+                      href={`/dashboard/days/${dayId}/quiz?section=${sIdx}`}
                       className="flex items-center justify-between p-5 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-white dark:bg-[#0a0a0a] hover:bg-black dark:hover:bg-white hover:text-white dark:hover:text-black hover:border-black dark:hover:border-white transition-all group"
                     >
                       <div>
