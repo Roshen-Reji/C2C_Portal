@@ -31,9 +31,11 @@ export default function WeekEditor({ weekId, onClose }) {
 
   const week = weeks?.find((w) => w._id === weekId);
 
+  // Syncs local form fields from the week fetched via Convex query.
   useEffect(() => {
     if (week) {
-      setFormData({ 
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFormData({
         title: week.title || "", 
         description: week.description || "",
         unlockAtStr: toDatetimeLocal(week.unlockAt),

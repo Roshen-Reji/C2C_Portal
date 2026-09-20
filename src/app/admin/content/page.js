@@ -19,12 +19,7 @@ function ContentPageContent() {
   const searchParams = useSearchParams();
   const dayIdParam = searchParams.get("dayId");
   const currentUser = useQuery(api.users.current);
-  
-  if (currentUser === undefined) return null;
-  if (currentUser && currentUser.role === "volunteer") {
-    router.push("/admin/submissions");
-    return null;
-  }
+  const isVolunteer = currentUser && currentUser.role === "volunteer";
 
   const weeks = useQuery(api.content.getWeeks) || [];
   const createWeek = useMutation(api.content.createWeek);
@@ -41,7 +36,16 @@ function ContentPageContent() {
   const targetDay = useQuery(api.content.getDay, dayIdParam ? { dayId: dayIdParam } : "skip");
 
   useEffect(() => {
+    if (isVolunteer) {
+      router.push("/admin/submissions");
+    }
+  }, [isVolunteer, router]);
+
+  // Syncs editor selection from the ?dayId= URL param once the referenced
+  // day loads from Convex — an external-system sync, not a render-derived value.
+  useEffect(() => {
     if (targetDay && dayIdParam) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedWeek(targetDay.weekId);
       setEditingDayId(targetDay._id);
     }
@@ -53,8 +57,11 @@ function ContentPageContent() {
 
   const [localDays, setLocalDays] = useState([]);
   
+  // Seeds a locally-mutable copy of the days list (for drag-and-drop
+  // reordering) whenever the underlying Convex query result changes.
   useEffect(() => {
     if (rawDays) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLocalDays([...rawDays].sort((a,b) => (a.order || 0) - (b.order || 0)));
     } else {
       setLocalDays([]);
@@ -101,6 +108,10 @@ function ContentPageContent() {
       alert("Failed to create day: " + err.message);
     }
   };
+
+  if (currentUser === undefined || isVolunteer) {
+    return null;
+  }
 
   return (
     <motion.div

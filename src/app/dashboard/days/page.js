@@ -16,6 +16,10 @@ export default function RoadmapPage() {
   const [selectedDept, setSelectedDept] = useState("");
   const [selectedYear, setSelectedYear] = useState("");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  // Lazy initializer runs once on mount (outside the render body itself),
+  // which satisfies react-hooks/purity while still giving an approximate
+  // "now" for unlock-time comparisons, matching prior behavior.
+  const [now] = useState(() => Date.now());
 
   const isStudent = user && (!user.role || user.role === "student");
   const needsProfileSetup = isStudent && (!user.department || !user.year);
@@ -154,7 +158,6 @@ export default function RoadmapPage() {
 
           <div className="space-y-16">
             {weeks.map((week, index) => {
-              const now = Date.now();
               const isWeekLocked = week.unlockAt && now < week.unlockAt;
               return (
               <motion.div
@@ -220,7 +223,8 @@ export default function RoadmapPage() {
 
 function WeekDays({ weekId, isWeekLocked, skipFetch }) {
   const days = useQuery(api.content.getDays, skipFetch ? "skip" : { weekId });
-  const now = Date.now();
+  // Lazy initializer runs once on mount, satisfying react-hooks/purity.
+  const [now] = useState(() => Date.now());
 
   if (days === undefined) {
     return (

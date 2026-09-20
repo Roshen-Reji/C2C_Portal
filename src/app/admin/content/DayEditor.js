@@ -62,9 +62,11 @@ export default function DayEditor({ dayId, onClose }) {
   const [isOpeningCoding, setIsOpeningCoding] = useState(false);
   const router = useRouter();
 
+  // Syncs local form fields from the day fetched via Convex query.
   useEffect(() => {
     if (day) {
-      setFormData({ 
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFormData({
         title: day.title || "", 
         description: day.description || "", 
         videoUrl: day.videoUrl || "",
@@ -93,13 +95,13 @@ export default function DayEditor({ dayId, onClose }) {
     }
   }, [day]);
 
+  // Syncs local quiz-builder state from the quiz fetched via Convex query.
   useEffect(() => {
     if (quiz) {
       if (quiz.sections && quiz.sections.length > 0) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setSections(quiz.sections);
       } else if (quiz.questions && quiz.questions.length > 0) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         setSections([{
           id: crypto.randomUUID(),
           title: quiz.isComprehensive ? "Comprehensive Quiz" : "Quiz",
@@ -112,7 +114,6 @@ export default function DayEditor({ dayId, onClose }) {
       }
       setTimeLimit(quiz.timeLimit !== undefined ? quiz.timeLimit : 15);
     } else if (quiz === null) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSections([]);
       setTimeLimit(15);
     }
@@ -821,7 +822,7 @@ export default function DayEditor({ dayId, onClose }) {
                   TOTAL_CODING_POINTS (MAX FOR DAY)
                 </label>
                 <p className="font-mono text-[9px] text-black/50 dark:text-white/50">
-                  Fixed maximum score allocated for this day's coding round.
+                  Fixed maximum score allocated for this day&apos;s coding round.
                 </p>
               </div>
               <div className="flex items-center gap-2">

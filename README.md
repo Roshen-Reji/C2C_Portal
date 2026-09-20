@@ -1,20 +1,19 @@
-# C2C // DATA ANALYTICS & SOFTWARE ENGINEERING BOOTCAMP
+# C2C BOOTCAMP
 
-Welcome to **C2C**, a comprehensive, tactical learning platform configured to launch minds into software engineering and data analytics logic. Built for data processing, logical problem solving, and analytical visualization, C2C merges clean, modern aesthetic with a high-performance modern web stack.
+Welcome to **C2C**, a comprehensive, tactical learning platform configured to launch minds into software engineering and data analytics logic. Built for data processing, logical problem solving, and analytical visualization, C2C merges clean,  modern aesthetic with a high-performance modern web stack.
 
 The platform is engineered using a robust technical stack:
 - **Next.js 14 (App Router)** // Primary Cognitive Interface
 - **Convex** // Real-time Synchronization & Data Architecture
 - **@convex-dev/auth** // Secure, Role-Based Access Control
 - **Tailwind v4 & Framer Motion** // High-Fidelity UI & Telemetry Animations
-
 ---
 
 ## ⚙️ SYSTEM ROLES & ACCESS HIERARCHY
 
 The platform enforces strict Role-Based Access Control (RBAC) to govern the learning architecture and protect system integrity. Every user is automatically assigned a tracking ID based on their role (e.g., `C2C2026-xxx`, `C2CADMIN-xxx`, `C2CVOL-xxx`).
 
-### 01 // INITIATE (`student`)
+### 01 //INITIATE (`student`)
 The standard operational tier assigned upon secure authentication.
 - **Cognitive Vault (`/dashboard`)**: A terminal command center tracking structural progression, data processing limits, and a real-time leaderboard.
 - **Architectural Roadmap (`/dashboard/days`)**: The central blueprint revealing operational nodes and daily logic sprints.
@@ -36,7 +35,7 @@ The root-level engineers who configure the architectural matrix and govern the e
   - Interactive **dynamic criteria filters** (overall score threshold slider, "Approved Tasks Only" toggle, "Completed All Quizzes" toggle) calculated client-side with zero DB overhead.
   - Search and sorting capabilities (by participant ID, name, or total points).
   - **CSV Export Engine** to download filtered operative lists for refund/rewards processing.
-  - On-demand **Gradebook Timeline Drawer** to lazy-load granular student details.
+  - On-demand **Gradebook Timeline Drawer** to lazy-load granular student details .
 - **Volunteer Assignment (`/admin/volunteers`)**: A dedicated interface to dynamically assign initiates to specific Mentors and track mentor review quotas (Pending vs Completed).
 - **Curriculum Architecture (`/admin/content`)**: 
   - Synthesize and compile Bootcamp "Operational Weeks".

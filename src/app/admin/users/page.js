@@ -2,7 +2,7 @@
 
 import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 
@@ -15,11 +15,13 @@ import { motion } from "framer-motion";
 export default function UsersPage() {
   const router = useRouter();
   const currentUser = useQuery(api.users.current);
-  
-  if (currentUser && currentUser.role === "volunteer") {
-    router.push("/admin/submissions");
-    return null;
-  }
+  const isVolunteer = currentUser && currentUser.role === "volunteer";
+
+  useEffect(() => {
+    if (isVolunteer) {
+      router.push("/admin/submissions");
+    }
+  }, [isVolunteer, router]);
 
   const users = useQuery(api.users.listUsers) || [];
   const setRole = useMutation(api.users.setRole).withOptimisticUpdate(
@@ -149,6 +151,10 @@ export default function UsersPage() {
     if (role === "volunteer") return "text-green-700 dark:text-green-400 border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/30";
     return "text-black/40 dark:text-white/40 border-black/10 dark:border-white/10 bg-black/[0.03] dark:bg-white/[0.03]";
   };
+
+  if (isVolunteer) {
+    return null;
+  }
 
   return (
     <motion.div
