@@ -136,7 +136,7 @@ export default function CodingSubmissionsPage() {
           <p className="font-mono text-2xl font-bold text-green-600 dark:text-green-400">{reviewedCount}</p>
         </div>
         <div className="border border-black/[0.06] dark:border-white/[0.06] rounded-xl p-4 bg-[#F8F9FA] dark:bg-[#111111]">
-          <p className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-1">SCORED_SUBMISSIONS</p>
+          <p className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-1" title="Counts toward the student's total points — independent of review status. A submission can be pending AND count toward score.">COUNTS_TOWARD_SCORE</p>
           <p className="font-mono text-2xl font-bold text-blue-600 dark:text-blue-400">{scoredCount}</p>
         </div>
       </div>

@@ -30,6 +30,7 @@ export default function QuizPage() {
 
   const [quizState, setQuizState] = useState(null);
   const [loadingState, setLoadingState] = useState(true);
+  const [startError, setStartError] = useState(null);
   const [selected, setSelected] = useState(null);
   const [saving, setSaving] = useState(false);
   const [timeLeft, setTimeLeft] = useState(null);
@@ -68,9 +69,16 @@ export default function QuizPage() {
       }
       setLoadingState(false);
     }).catch(err => {
+      if (!mounted) return;
       console.error(err);
       if (err.message.includes("Section already completed")) {
         router.push(`/dashboard/days/${dayId}`);
+      } else {
+        // Any other failure (locked, an empty/removed section, etc.) must
+        // still resolve the loading state — otherwise the page is stuck on
+        // "LOADING_QUIZ..." forever instead of showing what went wrong.
+        setStartError(err.message || "Unable to start this quiz.");
+        setLoadingState(false);
       }
     });
     return () => { mounted = false; };
@@ -109,6 +117,31 @@ export default function QuizPage() {
       </p>
     </div>
   );
+
+  // ── Could not start this quiz ──
+  if (startError && !quizState) {
+    return (
+      <div className="max-w-2xl mx-auto py-20 text-center">
+        <p className="font-mono text-[10px] tracking-widest text-red-500/70 uppercase mb-4">
+          QUIZ_UNAVAILABLE
+        </p>
+        <p className="font-mono text-sm text-black/50 dark:text-white/50 mb-8 max-w-md mx-auto">
+          {startError === "QUIZ_SECTION_EMPTY"
+            ? "This quiz section doesn't have any questions yet. Check back later or contact an admin."
+            : startError}
+        </p>
+        <Link
+          href={`/dashboard/days/${dayId}`}
+          className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider px-6 py-3 rounded-lg bg-black dark:bg-white text-white dark:text-black hover:bg-black/80 dark:hover:bg-white/80 transition-colors"
+        >
+          <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+            <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+          BACK_TO_LESSON
+        </Link>
+      </div>
+    );
+  }
 
   // Determine sections (new format) vs flat questions (legacy format)
   const hasQuizContent = quiz && (
@@ -351,7 +384,17 @@ export default function QuizPage() {
   }
 
   // ── Quiz in progress ──
-  if (!quizState) return null;
+  // quizState is set asynchronously by startOrResumeQuiz (see the effect
+  // above); until it resolves, show a loading state instead of a blank
+  // screen — a silent `return null` here was indistinguishable from a
+  // genuinely broken quiz to a student watching the page load.
+  if (!quizState) return (
+    <div className="flex items-center justify-center min-h-[50vh]">
+      <p className="font-mono text-[10px] tracking-widest text-black/25 dark:text-white/25 uppercase animate-pulse">
+        LOADING_QUIZ...
+      </p>
+    </div>
+  );
 
   const isMultiSection = !!quiz?.sections && sectionIndex !== undefined;
   const currentSection = isMultiSection ? quiz.sections[sectionIndex] : quiz;
@@ -359,8 +402,34 @@ export default function QuizPage() {
   const total = questions.length;
   const currentIndex = quizState.currentIndex;
   const current = questions[currentIndex];
-  
-  if (!current) return null;
+
+  // The section/question this student's in-progress state points at no
+  // longer exists — e.g. an admin edited or shortened the quiz after the
+  // student started it, or the section index in the URL doesn't match the
+  // quiz's current sections. Previously this silently rendered a blank
+  // page; show a clear message and a way back/reset instead.
+  if (!current) {
+    return (
+      <div className="max-w-2xl mx-auto py-20 text-center">
+        <p className="font-mono text-[10px] tracking-widest text-red-500/70 uppercase mb-4">
+          QUIZ_CONTENT_CHANGED
+        </p>
+        <p className="font-mono text-sm text-black/50 dark:text-white/50 mb-8 max-w-md mx-auto">
+          This quiz was updated after you started it, so your in-progress attempt no longer matches its questions.
+          {isStaff ? " Ask an admin to reset this student's quiz attempt, or reset it yourself from the Quiz Results page." : " Please contact an admin or volunteer to reset your attempt so you can retake it."}
+        </p>
+        <Link
+          href={`/dashboard/days/${dayId}`}
+          className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider px-6 py-3 rounded-lg bg-black dark:bg-white text-white dark:text-black hover:bg-black/80 dark:hover:bg-white/80 transition-colors"
+        >
+          <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+            <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+          BACK_TO_LESSON
+        </Link>
+      </div>
+    );
+  }
 
   const isLast = currentIndex === total - 1;
   const progressPct = ((currentIndex) / total) * 100;

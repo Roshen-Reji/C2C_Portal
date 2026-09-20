@@ -155,7 +155,7 @@ export default function LeaderboardPage() {
                   )}
                   <div>
                     <p className="font-mono text-sm font-bold uppercase tracking-wider text-black dark:text-white group-hover:text-black/70 dark:group-hover:text-white/70 transition-colors">
-                      {user.name || user.email || "UNKNOWN_PARTICIPANT"}
+                      {user.name || "UNKNOWN_PARTICIPANT"}
                     </p>
                     <p className="font-mono text-[9px] text-black/30 dark:text-white/30 uppercase tracking-widest mt-1">
                       ID // {user.participantId || user._id.slice(0, 8)}
