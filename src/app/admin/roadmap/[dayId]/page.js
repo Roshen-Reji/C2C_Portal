@@ -72,7 +72,8 @@ export default function DayViewerPage() {
   const user = useQuery(api.users.current);
   const day = useQuery(api.content.getDay, { dayId });
   const quiz = useQuery(api.content.getQuiz, { dayId });
-  const progress = useQuery(api.content.getDayProgress, { dayId });
+  // Remove progress query from admin view to avoid confusion
+  const progress = {};
   const submission = useQuery(api.submissions.getSubmission, { dayId });
   const submitTask = useMutation(api.submissions.submitTask);
   
@@ -230,26 +231,6 @@ export default function DayViewerPage() {
             {hasQuiz && !isLockedBefore && (
               <div className="space-y-4">
                 {sectionsToRender.map((section, idx) => {
-                  const isCompleted = !!progress?.quizCompleted || !!progress?.completedSections?.includes(idx);
-                  if (isCompleted) {
-                    return (
-                      <div key={idx} className="flex items-center justify-between p-5 border border-black/[0.08] dark:border-white/[0.08] rounded-xl bg-[#F8F9FA] dark:bg-[#111111] opacity-70">
-                        <div>
-                          <p className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-1">
-                            KNOWLEDGE_CHECK // {section.type.toUpperCase()}
-                          </p>
-                          <p className="font-mono text-sm font-bold uppercase tracking-wider text-black/50 dark:text-white/50">
-                            {section.title} - Completed
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-black/40 dark:text-white/40 block mb-0.5">STATUS</span>
-                          <span className="font-display font-black text-xl text-black dark:text-white leading-none">DONE</span>
-                        </div>
-                      </div>
-                    );
-                  }
-                  
                   return (
                     <Link
                       key={idx}
