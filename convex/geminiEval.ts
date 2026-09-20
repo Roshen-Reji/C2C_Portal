@@ -50,33 +50,33 @@ export const evaluateRound = action({
       return { success: true, feedback: fallbackFeedback };
     }
 
-    // Build concise, token-optimized evaluation prompt
-    let prompt = `You are a friendly, encouraging mentor reviewing student code solutions for a coding practice round in a bootcamp.
-Difficulty Level: ${args.difficulty.toUpperCase()}
-Note: This practice round carries NO numerical marks or grades. Provide constructive, clear, actionable feedback to help the student learn.
+    // Token budget: problem descriptions and pasted code dominate the input,
+    // and the two of them are what actually blow up cost as a round grows. Cap
+    // each so a long description or a pasted file can't run away, and keep the
+    // instructions terse — the model does not need prose to produce this shape.
+    const truncate = (text: string, limit: number) =>
+      text.length > limit ? `${text.slice(0, limit)}\n…[truncated]` : text;
 
-Format your response in neat, well-structured GitHub-flavored Markdown with:
-1. An overall summary header with 2-3 encouraging sentences.
-2. For each question below, a section with:
-   - Question Title
-   - Analysis: whether the approach is correct, optimal, or has bugs
-   - Edge cases to consider (e.g. empty input, large numbers, boundary conditions)
-   - Code cleanliness & best practices
-   - Concrete tip / idiomatic improvement (with a brief snippet if helpful)
-3. A key takeaway or pro tip for their coding journey.
+    const MAX_DESC = 600;
+    const MAX_CODE = 2000;
 
-Here are the questions and student's submitted code:
+    let prompt = `Mentor reviewing bootcamp coding solutions (${args.difficulty}). No marks are given; feedback only.
+Reply in GitHub Markdown:
+- One short encouraging intro (2 sentences max).
+- Per question: "### <title>" then brief bullets for Correctness, Edge cases, Style, and one concrete improvement (snippet only if it earns its place).
+- One closing takeaway.
+Be specific and terse. Skip praise padding.
 `;
 
     data.forEach((item, index) => {
-      prompt += `\n--- Question ${index + 1}: ${item.question.title} ---\n`;
-      prompt += `Description: ${item.question.description}\n`;
-      if (item.question.sampleInput) prompt += `Sample Input: ${item.question.sampleInput}\n`;
-      if (item.question.sampleOutput) prompt += `Sample Output: ${item.question.sampleOutput}\n`;
+      prompt += `\n## Q${index + 1}: ${item.question.title}\n${truncate(item.question.description, MAX_DESC)}\n`;
+      if (item.question.sampleInput) prompt += `In: ${truncate(item.question.sampleInput, 200)}\n`;
+      if (item.question.sampleOutput) prompt += `Out: ${truncate(item.question.sampleOutput, 200)}\n`;
       if (item.submission && item.submission.code.trim()) {
-        prompt += `Submitted Code (Language: ${item.submission.language}):\n\`\`\`${item.submission.language.toLowerCase()}\n${item.submission.code}\n\`\`\`\n`;
+        const lang = item.submission.language.toLowerCase();
+        prompt += `\`\`\`${lang}\n${truncate(item.submission.code, MAX_CODE)}\n\`\`\`\n`;
       } else {
-        prompt += `Submitted Code: [No submission provided by student for this question]\n`;
+        prompt += `[not attempted]\n`;
       }
     });
 
@@ -96,7 +96,9 @@ Here are the questions and student's submitted code:
             ],
             generationConfig: {
               temperature: 0.4,
-              maxOutputTokens: 2048,
+              // Feedback is bullets, not prose — this is ample and caps the
+              // per-round output cost.
+              maxOutputTokens: 1200,
             },
           }),
         }
