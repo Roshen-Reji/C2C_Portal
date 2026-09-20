@@ -127,3 +127,168 @@ export const clearAccidentalZeroQuizPoints = mutation({
     return { updatedCount: updated.length, days: updated };
   },
 });
+
+/**
+ * One-off backfill for the move to a permanent, per-student coding tier.
+ *
+ * Difficulty used to be decided per day, inferred from whichever tier the
+ * student happened to submit first. It is now a single locked choice on the
+ * user record (users.codingDifficulty), so existing students need that field
+ * populated or they would be re-prompted and could pick a different tier than
+ * the one their existing reviewed work sits in.
+ *
+ * For each student with coding submissions, adopts the tier that already
+ * carries their scored work (falling back to their earliest submission), then
+ * re-points isScored at that tier and reverses points stranded on any other —
+ * the same reconciliation adminSetCodingDifficulty performs.
+ *
+ * Admin-only and idempotent: students who already have a tier are skipped.
+ */
+export const backfillCodingDifficulty = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) throw new Error("Unauthorized");
+    const caller = await ctx.db.get(userId);
+    if (caller?.role !== "admin") throw new Error("Requires admin role");
+
+    const allSubs = await ctx.db.query("codingSubmissions").collect();
+
+    const byUser = new Map<string, typeof allSubs>();
+    for (const sub of allSubs) {
+      const list = byUser.get(sub.userId) || [];
+      list.push(sub);
+      byUser.set(sub.userId, list);
+    }
+
+    const results: Array<{ user: string; tier: string; pointsDelta: number }> = [];
+
+    for (const [uid, subs] of byUser) {
+      const student = await ctx.db.get(uid as any);
+      if (!student) continue;
+      if ((student as any).codingDifficulty) continue; // already locked
+
+      const scored = subs.filter((s) => s.isScored);
+      const source = scored.length > 0
+        ? scored.sort((a, b) => a.submittedAt - b.submittedAt)[0]
+        : subs.sort((a, b) => a.submittedAt - b.submittedAt)[0];
+      if (!source) continue;
+
+      const tier = source.difficulty;
+      let pointsDelta = 0;
+
+      for (const sub of subs) {
+        const shouldScore = sub.difficulty === tier;
+        if (sub.isScored && !shouldScore) {
+          pointsDelta -= sub.pointsAwarded || 0;
+        } else if (!sub.isScored && shouldScore) {
+          pointsDelta += sub.pointsAwarded || 0;
+        }
+        if (sub.isScored !== shouldScore) {
+          await ctx.db.patch(sub._id, {
+            isScored: shouldScore,
+            status: shouldScore ? (sub.status || "Pending Review") : undefined,
+          });
+        }
+      }
+
+      await ctx.db.patch(uid as any, { codingDifficulty: tier });
+
+      if (pointsDelta !== 0) {
+        const fresh = await ctx.db.get(uid as any);
+        if (fresh) {
+          await ctx.db.patch(uid as any, {
+            totalPoints: Math.max(0, ((fresh as any).totalPoints || 0) + pointsDelta),
+          });
+        }
+      }
+
+      results.push({
+        user: (student as any).name || (student as any).email || uid,
+        tier,
+        pointsDelta,
+      });
+    }
+
+    return { lockedCount: results.length, results };
+  },
+});
+
+/**
+ * One-off repair: clamp coding points that exceed their day's cap.
+ *
+ * reviewCodingSubmission now enforces the day's codingPointsTotal across all
+ * of a student's questions, but historical awards predate that check — a
+ * question whose maxPoints was set before the day's cap was lowered could
+ * award more than the day allows. Scales the day's scored awards down
+ * proportionally to fit and corrects the student's totalPoints by the same
+ * amount. Admin-only and idempotent.
+ */
+export const clampCodingPointsToDayCap = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) throw new Error("Unauthorized");
+    const caller = await ctx.db.get(userId);
+    if (caller?.role !== "admin") throw new Error("Requires admin role");
+
+    const allSubs = await ctx.db.query("codingSubmissions").collect();
+
+    // Group scored submissions by (student, day) — the cap applies per day.
+    const groups = new Map<string, typeof allSubs>();
+    for (const sub of allSubs) {
+      if (!sub.isScored) continue;
+      const key = `${sub.userId}|${sub.dayId}`;
+      const list = groups.get(key) || [];
+      list.push(sub);
+      groups.set(key, list);
+    }
+
+    const fixed: Array<{ user: string; day: string; from: number; to: number }> = [];
+
+    for (const [key, subs] of groups) {
+      const [uid, dayId] = key.split("|");
+      const day = await ctx.db.get(dayId as any);
+      const cap = (day as any)?.codingPointsTotal ?? 0;
+      if (!cap || cap <= 0) continue;
+
+      const total = subs.reduce((sum, s) => sum + (s.pointsAwarded || 0), 0);
+      if (total <= cap) continue;
+
+      // Scale each award down proportionally so the day sums to the cap.
+      let remaining = cap;
+      let applied = 0;
+      for (let i = 0; i < subs.length; i++) {
+        const sub = subs[i];
+        const original = sub.pointsAwarded || 0;
+        const isLast = i === subs.length - 1;
+        const scaled = isLast
+          ? Math.max(0, remaining)
+          : Math.min(remaining, Math.floor((original / total) * cap));
+        remaining -= scaled;
+        applied += scaled;
+        if (scaled !== original) {
+          await ctx.db.patch(sub._id, { pointsAwarded: scaled });
+        }
+      }
+
+      const student = await ctx.db.get(uid as any);
+      if (student) {
+        const delta = applied - total;
+        if (delta !== 0) {
+          await ctx.db.patch(uid as any, {
+            totalPoints: Math.max(0, ((student as any).totalPoints || 0) + delta),
+          });
+        }
+        fixed.push({
+          user: (student as any).name || (student as any).email || uid,
+          day: (day as any)?.title || dayId,
+          from: total,
+          to: applied,
+        });
+      }
+    }
+
+    return { fixedCount: fixed.length, fixed };
+  },
+});
