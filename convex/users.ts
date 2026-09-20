@@ -269,8 +269,21 @@ export const getLeaderboard = query({
         actualTotal += quizPoints + taskPoints + attendancePoints + codingPts;
       }
 
+      // Only return fields the leaderboard actually needs to display — this
+      // query has no auth/role check (any logged-in student can see the
+      // leaderboard), so spreading the full student document here leaked
+      // every student's email, participantId, and assignedVolunteerId to
+      // every other student. Use participantId (already public/visible in
+      // the app) rather than a raw email for the no-name fallback so a
+      // student who never set a display name doesn't have their email shown
+      // to classmates.
       return {
-        ...student,
+        _id: student._id,
+        name: student.name || student.participantId || "Participant",
+        participantId: student.participantId,
+        image: student.image,
+        department: student.department,
+        year: student.year,
         totalPoints: actualTotal,
         firstSubmissionTime
       };
@@ -921,6 +934,52 @@ export const getBootcampCompletionReport = query({
 
     const submissions = await ctx.db.query("submissions").collect();
     const progressDocs = await ctx.db.query("userProgress").collect();
+    const descSubmissions = await ctx.db.query("descriptiveSubmissions").collect();
+    const codingSubmissions = await ctx.db.query("codingSubmissions").collect();
+
+    // Same department-only filter and scoring rules as getLeaderboard's
+    // actualTotal (BUG 4 fix) — kept in sync deliberately so the "Department
+    // Score" shown here always matches what the leaderboard ranks on. This is
+    // DIFFERENT from totalPoints (below): totalPoints is the raw, all-time,
+    // all-department total; departmentScore only counts days that target the
+    // student's current department, so switching departments to "farm" points
+    // in a department you're not enrolled in doesn't inflate it.
+    const computeDepartmentScore = (student: any) => {
+      let total = 0;
+      for (const day of activeDays) {
+        const isDeptRestricted = day.targetDepartments && day.targetDepartments.length > 0;
+        const countsForLeaderboard = !isDeptRestricted ||
+          !student.department || day.targetDepartments.includes(student.department);
+        if (!countsForLeaderboard) continue;
+
+        const progress = progressDocs.find((p) => p.userId === student._id && p.dayId === day._id);
+        const submission = submissions.find((s) => s.userId === student._id && s.dayId === day._id);
+        const descSub = descSubmissions.find((s) => s.userId === student._id && s.dayId === day._id);
+        const codingPts = codingSubmissions
+          .filter((s) => s.userId === student._id && s.dayId === day._id && s.isScored && (s.pointsAwarded || 0) > 0)
+          .reduce((sum, s) => sum + (s.pointsAwarded || 0), 0);
+
+        let quizPoints = 0;
+        if (progress && progress.quizCompleted && progress.quizScore !== undefined) {
+          quizPoints = progress.quizScore;
+        }
+
+        let taskPoints = 0;
+        if (submission && submission.pointsAwarded) {
+          taskPoints = submission.awardedScore !== undefined
+            ? Math.max(0, submission.awardedScore)
+            : (submission.isLate ? (day.taskPointsLate || 0) : (day.taskPointsOnTime || 0));
+        }
+
+        let attendancePoints = 0;
+        if (progress && progress.attendanceMarked) {
+          attendancePoints = descSub && descSub.pointsAwarded !== undefined ? descSub.pointsAwarded : 5;
+        }
+
+        total += quizPoints + taskPoints + attendancePoints + codingPts;
+      }
+      return total;
+    };
 
     const report = students.map((student) => {
       const studentSubs = submissions.filter((s) => s.userId === student._id);
@@ -974,12 +1033,16 @@ export const getBootcampCompletionReport = query({
 
       return {
         userId: student._id,
-        name: student.name || "Unknown Student",
+        name: student.name || student.email || "Unknown Student",
         email: student.email || "N/A",
         participantId: student.participantId || "N/A",
         department: student.department || "—",
         year: student.year || "—",
         totalPoints: student.totalPoints || 0,
+        // Department-filtered score matching the leaderboard's ranking total —
+        // see computeDepartmentScore above. Shown alongside totalPoints so it's
+        // clear why the two numbers can legitimately differ.
+        departmentScore: computeDepartmentScore(student),
         assignedVolunteerId: student.assignedVolunteerId,
         assignedVolunteerName: student.assignedVolunteerId
           ? (volunteerMap.get(student.assignedVolunteerId) || "Unknown")
