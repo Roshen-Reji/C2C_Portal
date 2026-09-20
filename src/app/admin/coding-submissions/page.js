@@ -7,7 +7,8 @@ import { motion, AnimatePresence } from "framer-motion";
 
 export default function CodingSubmissionsPage() {
   const currentUser = useQuery(api.users.current);
-  const submissions = useQuery(api.coding.listCodingSubmissionsAdmin) || [];
+  const submissionsResult = useQuery(api.coding.listCodingSubmissionsAdmin);
+  const submissions = useMemo(() => submissionsResult || [], [submissionsResult]);
   const reviewSubmission = useMutation(api.coding.reviewCodingSubmission);
   const setScoredTier = useMutation(api.coding.setScoredCodingTier);
 
@@ -250,7 +251,7 @@ export default function CodingSubmissionsPage() {
                                 className="w-full flex items-center justify-between px-5 py-3 pl-10 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
                               >
                                 <div className="flex items-center gap-2">
-                                  <span className="font-mono text-[9px] tracking-[0.2em] text-black/30 dark:text-white/30 uppercase">{dayData.weekTitle} //</span>
+                                  <span className="font-mono text-[9px] tracking-[0.2em] text-black/30 dark:text-white/30 uppercase">{dayData.weekTitle} {"//"}</span>
                                   <span className="font-mono text-xs font-bold text-black dark:text-white">{dayData.dayTitle}</span>
                                   <span className="font-mono text-[9px] text-black/40 dark:text-white/40">
                                     ({scoredSubs.length} scored, {unscoredSubs.length} practice)

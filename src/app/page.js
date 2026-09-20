@@ -10,6 +10,11 @@ export default function LandingPage() {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
+  // Intentional client-mount-detection idiom for SSR-hydration-safe theming
+  // (next-themes' resolvedTheme is only accurate after mount). The
+  // react-hooks/set-state-in-effect lint rule flags this, but restructuring
+  // it would add complexity for no behavioral benefit.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setMounted(true), []);
   const isDark = mounted && (theme === "dark" || resolvedTheme === "dark");
 

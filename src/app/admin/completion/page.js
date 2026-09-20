@@ -62,24 +62,33 @@ export default function CompletionPage() {
     const totalAttendanceDays = reportData.totalAttendanceDays || 0;
 
     return reportData.report.map((student) => {
+      // Prefer per-student, department/year-scoped denominators (FINDING 2) when
+      // present, falling back to the global report-wide totals for older payload shapes.
+      const studentTotalTasks = student.taskDaysTotal ?? totalTasks;
+      const studentTotalQuizzes = student.quizDaysTotal ?? totalQuizzes;
+      const studentTotalPossiblePoints = student.possiblePoints ?? totalPossiblePoints;
+      const studentTotalAttendanceDays = student.attendanceDaysTotal ?? totalAttendanceDays;
+
       // 1. Verify Tasks Criteria
       let taskOk = true;
       if (taskCriteria === "approved") {
-        taskOk = student.approvedTasksCount === totalTasks;
+        taskOk = student.approvedTasksCount === studentTotalTasks;
       } else if (taskCriteria === "submitted") {
-        taskOk = student.completedTasksCount === totalTasks;
+        taskOk = student.completedTasksCount === studentTotalTasks;
       }
 
       // 2. Verify Quizzes Criteria
       let quizOk = true;
       if (quizCriteria === "completed") {
-        quizOk = student.completedQuizzesCount === totalQuizzes;
+        quizOk = student.completedQuizzesCount === studentTotalQuizzes;
       }
 
       // 3. Verify Score Criteria
       let scoreOk = true;
-      const scorePercentage = totalPossiblePoints > 0 
-        ? (student.totalPoints / totalPossiblePoints) * 100 
+      // Clamp to 100% defensively: totalPoints can still exceed possiblePoints in
+      // edge cases (e.g. points earned on since-deleted/edited days) — see FINDING 1.
+      const scorePercentage = studentTotalPossiblePoints > 0
+        ? Math.min(100, (student.totalPoints / studentTotalPossiblePoints) * 100)
         : 0;
       if (scoreCriteriaEnabled) {
         scoreOk = scorePercentage >= scoreThresholdPercent;
@@ -87,11 +96,11 @@ export default function CompletionPage() {
 
       // 4. Verify Attendance Criteria
       let attendanceOk = true;
-      const attendancePercentage = totalAttendanceDays > 0
-        ? (student.completedAttendanceCount / totalAttendanceDays) * 100
+      const attendancePercentage = studentTotalAttendanceDays > 0
+        ? Math.min(100, (student.completedAttendanceCount / studentTotalAttendanceDays) * 100)
         : 0;
       if (attendanceCriteriaEnabled) {
-        attendanceOk = totalAttendanceDays === 0 || attendancePercentage >= attendanceThresholdPercent;
+        attendanceOk = studentTotalAttendanceDays === 0 || attendancePercentage >= attendanceThresholdPercent;
       }
 
       // Overall refund/completion eligibility
@@ -590,12 +599,12 @@ export default function CompletionPage() {
                     <div className="font-mono text-xs space-y-1">
                       <div className="flex justify-between gap-4">
                         <span className="text-black/40 dark:text-white/40">SUBMITTED:</span>
-                        <span className="font-bold text-black dark:text-white">{student.completedTasksCount}/{reportData?.totalTasks || 0}</span>
+                        <span className="font-bold text-black dark:text-white">{student.completedTasksCount}/{student.taskDaysTotal ?? (reportData?.totalTasks || 0)}</span>
                       </div>
                       <div className="flex justify-between gap-4">
                         <span className="text-black/40 dark:text-white/40">APPROVED:</span>
-                        <span className={getConditionStyle(student.approvedTasksCount === reportData?.totalTasks)}>
-                          {student.approvedTasksCount}/{reportData?.totalTasks || 0}
+                        <span className={getConditionStyle(student.approvedTasksCount === (student.taskDaysTotal ?? reportData?.totalTasks))}>
+                          {student.approvedTasksCount}/{student.taskDaysTotal ?? (reportData?.totalTasks || 0)}
                         </span>
                       </div>
                     </div>
@@ -603,15 +612,15 @@ export default function CompletionPage() {
 
                   {/* Quizzes */}
                   <td className="px-4 py-4 whitespace-nowrap">
-                    <p className={`font-mono text-xs ${getConditionStyle(student.completedQuizzesCount === reportData?.totalQuizzes)}`}>
-                      {student.completedQuizzesCount}/{reportData?.totalQuizzes || 0} QUIZZES
+                    <p className={`font-mono text-xs ${getConditionStyle(student.completedQuizzesCount === (student.quizDaysTotal ?? reportData?.totalQuizzes))}`}>
+                      {student.completedQuizzesCount}/{student.quizDaysTotal ?? (reportData?.totalQuizzes || 0)} QUIZZES
                     </p>
                   </td>
 
                   {/* Attendance */}
                   <td className="px-4 py-4 whitespace-nowrap">
                     <p className={`font-mono text-xs ${getConditionStyle(!attendanceCriteriaEnabled || student.attendanceOk)}`}>
-                      {student.completedAttendanceCount}/{reportData?.totalAttendanceDays || 0} DAYS
+                      {student.completedAttendanceCount}/{student.attendanceDaysTotal ?? (reportData?.totalAttendanceDays || 0)} DAYS
                     </p>
                     <p className="font-mono text-[10px] mt-1 text-black/50 dark:text-white/50">
                       {student.attendancePercentage.toFixed(1)}%

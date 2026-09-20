@@ -192,7 +192,7 @@ export default function LoginPage() {
 
                   <div className="h-16 flex items-center justify-center text-center">
                     <p className="font-sans text-lg font-medium text-gray-500 max-w-sm leading-relaxed">
-                      "{quotes[quoteIndex]}"
+                      &quot;{quotes[quoteIndex]}&quot;
                     </p>
                   </div>
                 </motion.div>
@@ -229,7 +229,7 @@ export default function LoginPage() {
 
                   <div className="font-mono text-[10px] text-gray-500 text-center space-y-1 select-none pointer-events-none">
                     <div className="text-black font-bold uppercase tracking-widest">Biometric Pupil Scanner</div>
-                    <div>COORDINATES: X: {eyeX.toFixed(2)} // Y: {eyeY.toFixed(2)}</div>
+                    <div>COORDINATES: X: {eyeX.toFixed(2)} {"// Y:"} {eyeY.toFixed(2)}</div>
                   </div>
                 </motion.div>
               )}

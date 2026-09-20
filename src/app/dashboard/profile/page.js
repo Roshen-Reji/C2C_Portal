@@ -4,7 +4,7 @@ import { useQuery, useMutation, useAction } from "convex/react";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useSearchParams, usePathname } from "next/navigation";
 import { api } from "../../../../convex/_generated/api";
-import { useState, useEffect, Suspense } from "react";
+import { useState, Suspense } from "react";
 import { motion } from "framer-motion";
 import { Eye, EyeOff } from "lucide-react";
 
@@ -46,15 +46,19 @@ function ProfileContent() {
   const [newPassword, setNewPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  useEffect(() => {
-    if (user) {
-      if (user.name) setName(user.name);
-      if (user.department) setDepartment(user.department);
-      if (user.year) setYear(user.year);
-      if (user.viewingDepartment) setViewingDepartmentInput(user.viewingDepartment);
-      if (user.viewingYear) setViewingYearInput(user.viewingYear);
-    }
-  }, [user]);
+  // Sync local form fields from the fetched user once it loads, without
+  // clobbering in-progress edits on later re-renders. Adjusting state during
+  // render (guarded by state instead of a ref) avoids the extra render pass
+  // an effect would add — see https://react.dev/learn/you-might-not-need-an-effect
+  const [syncedUserId, setSyncedUserId] = useState(null);
+  if (user && syncedUserId !== user._id) {
+    setSyncedUserId(user._id);
+    if (user.name) setName(user.name);
+    if (user.department) setDepartment(user.department);
+    if (user.year) setYear(user.year);
+    if (user.viewingDepartment) setViewingDepartmentInput(user.viewingDepartment);
+    if (user.viewingYear) setViewingYearInput(user.viewingYear);
+  }
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();

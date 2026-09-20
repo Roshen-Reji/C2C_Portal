@@ -4,7 +4,7 @@ import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { motion } from "framer-motion";
 import { Skeleton } from "../../../components/ui/skeleton";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import StudentDrawer from "../../../components/admin/StudentDrawer";
 
 export default function LeaderboardPage() {
@@ -17,9 +17,15 @@ export default function LeaderboardPage() {
   const [selectedUserId, setSelectedUserId] = useState(null);
   const itemsPerPage = 20;
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, filterOperator, filterValue]);
+  // Reset pagination to page 1 whenever the search/filter criteria change.
+  // Adjusting state during render (instead of in an effect) avoids an extra
+  // render pass — see https://react.dev/learn/you-might-not-need-an-effect
+  const filterKey = `${searchQuery}|${filterOperator}|${filterValue}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey);
+    if (currentPage !== 1) setCurrentPage(1);
+  }
 
   const filteredUsers = (users || []).filter(user => {
     const matchesSearch = user.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -149,7 +155,7 @@ export default function LeaderboardPage() {
                   )}
                   <div>
                     <p className="font-mono text-sm font-bold uppercase tracking-wider text-black dark:text-white group-hover:text-black/70 dark:group-hover:text-white/70 transition-colors">
-                      {user.name || "UNKNOWN_PARTICIPANT"}
+                      {user.name || user.email || "UNKNOWN_PARTICIPANT"}
                     </p>
                     <p className="font-mono text-[9px] text-black/30 dark:text-white/30 uppercase tracking-widest mt-1">
                       ID // {user.participantId || user._id.slice(0, 8)}
