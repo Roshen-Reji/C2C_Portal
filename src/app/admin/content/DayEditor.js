@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { uploadQuizImage, deleteQuizImage } from "../../../lib/supabase";
 
@@ -57,6 +58,9 @@ export default function DayEditor({ dayId, onClose }) {
   const [attendanceEnabled, setAttendanceEnabled] = useState(false);
   const [attendanceFeedbackQuestion, setAttendanceFeedbackQuestion] = useState("Share your thoughts on today's session to mark your attendance.");
   const [codingEnabled, setCodingEnabled] = useState(false);
+  const [codingPointsTotal, setCodingPointsTotal] = useState(0);
+  const [isOpeningCoding, setIsOpeningCoding] = useState(false);
+  const router = useRouter();
 
   useEffect(() => {
     if (day) {
@@ -85,6 +89,7 @@ export default function DayEditor({ dayId, onClose }) {
       setAttendanceEnabled(day.attendanceEnabled || false);
       setAttendanceFeedbackQuestion(day.attendanceFeedbackQuestion || "Share your thoughts on today's session to mark your attendance.");
       setCodingEnabled(day.codingEnabled || false);
+      setCodingPointsTotal(day.codingPointsTotal || 0);
     }
   }, [day]);
 
@@ -140,6 +145,7 @@ export default function DayEditor({ dayId, onClose }) {
         attendanceEnabled,
         attendanceFeedbackQuestion: attendanceEnabled ? attendanceFeedbackQuestion : undefined,
         codingEnabled,
+        codingPointsTotal: codingEnabled ? Math.max(0, parseInt(codingPointsTotal) || 0) : undefined,
       };
       await updateDay({ dayId, ...payload });
       await upsertQuiz({ 
@@ -149,11 +155,33 @@ export default function DayEditor({ dayId, onClose }) {
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
+      return true;
     } catch (e) {
       console.error(e);
       alert("Failed to save.");
+      return false;
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleManageCodingQuestions = async () => {
+    if (!codingEnabled) {
+      alert("Please enable the coding round toggle first.");
+      return;
+    }
+    const pointsNum = parseInt(codingPointsTotal);
+    if (isNaN(pointsNum) || pointsNum <= 0) {
+      alert("Please enter a valid Total Coding Points value (greater than 0) before managing questions.");
+      return;
+    }
+
+    setIsOpeningCoding(true);
+    const success = await handleSave();
+    if (success) {
+      router.push(`/admin/content/coding/${dayId}`);
+    } else {
+      setIsOpeningCoding(false);
     }
   };
 
@@ -786,21 +814,44 @@ export default function DayEditor({ dayId, onClose }) {
           </button>
         </div>
         {codingEnabled && (
-          <div className="mt-3 pt-3 border-t border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between">
-            <p className="font-mono text-[9px] text-black/50 dark:text-white/50">
-              Configure timer and add challenges per difficulty tier.
-            </p>
-            <a
-              href={`/admin/content/coding/${dayId}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-mono text-[9px] uppercase tracking-wider px-3.5 py-1.5 rounded bg-black dark:bg-white text-white dark:text-black hover:bg-black/80 dark:hover:bg-white/80 transition-colors flex items-center gap-1.5"
-            >
-              <span>MANAGE_CODING_QUESTIONS</span>
-              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
-                <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            </a>
+          <div className="mt-4 pt-4 border-t border-black/[0.06] dark:border-white/[0.06] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1">
+                  TOTAL_CODING_POINTS (MAX FOR DAY)
+                </label>
+                <p className="font-mono text-[9px] text-black/50 dark:text-white/50">
+                  Fixed maximum score allocated for this day's coding round.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  max="1000"
+                  value={codingPointsTotal}
+                  onChange={(e) => setCodingPointsTotal(e.target.value)}
+                  className="w-24 border border-black/[0.12] dark:border-white/[0.12] rounded-lg px-3 py-1.5 font-mono text-xs text-center bg-white dark:bg-[#151515] text-black dark:text-white outline-none focus:border-black dark:focus:border-white"
+                />
+                <span className="font-mono text-[10px] uppercase text-black/40 dark:text-white/40">PTS</span>
+              </div>
+            </div>
+            <div className="flex items-center justify-between pt-2 border-t border-black/[0.04] dark:border-white/[0.04]">
+              <p className="font-mono text-[9px] text-black/50 dark:text-white/50">
+                Configure timer and add challenges per difficulty tier.
+              </p>
+              <button
+                type="button"
+                onClick={handleManageCodingQuestions}
+                disabled={isOpeningCoding || isSaving}
+                className="font-mono text-[9px] uppercase tracking-wider px-3.5 py-1.5 rounded bg-black dark:bg-white text-white dark:text-black hover:bg-black/80 dark:hover:bg-white/80 transition-colors flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <span>{isOpeningCoding ? "SAVING & OPENING..." : "MANAGE_CODING_QUESTIONS"}</span>
+                <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+                  <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              </button>
+            </div>
           </div>
         )}
       </div>

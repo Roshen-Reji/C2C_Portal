@@ -137,6 +137,16 @@ export default function AdminLayout({ children }) {
       ),
     },
     {
+      href: "/admin/coding-submissions",
+      label: "CODING",
+      icon: (
+        <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
+          <path d="M5 4L1 8l4 4M11 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M9 2l-2 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      ),
+    },
+    {
       href: "/admin/quiz-results",
       label: "QUIZZES",
       icon: (

@@ -374,17 +374,17 @@ export default function DayViewerPage() {
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <p className="font-mono text-[9px] tracking-[0.3em] text-emerald-600 dark:text-emerald-400 uppercase">
-                        HANDS_ON_PRACTICE // NO_MARKS
+                        CODING_ROUND {day.codingPointsTotal ? `// ${day.codingPointsTotal} PTS` : ""}
                       </p>
                       <span className="font-mono text-[8px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold">
-                        PRACTICE
+                        SCORED
                       </span>
                     </div>
                     <p className="font-mono text-sm font-bold uppercase tracking-wider text-black dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                      Coding Practice Round →
+                      Coding Challenge Round →
                     </p>
                     <p className="font-mono text-[11px] text-black/50 dark:text-white/50 mt-0.5">
-                      Solve coding challenges in Beginner, Intermediate, or Advanced tiers with AI review.
+                      Choose a difficulty tier. Your first attempt is scored — admin reviews and assigns points.
                     </p>
                   </div>
                 </div>
