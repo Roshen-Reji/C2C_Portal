@@ -84,9 +84,19 @@ export const allPoints = mutation({
           continue;
         }
 
+        // Scale by the day's configured quizPointsOnTime, matching the
+        // actual award logic in submitQuizAnswer/saveQuizResult — using the
+        // raw quizScore here (as this used to) disagreed with what students
+        // were actually awarded whenever a day scales points (or sets them
+        // to exactly 0), which is the normal case, not raw pass-through.
         let quizPoints = 0;
         if (progress && progress.quizCompleted && progress.quizScore !== undefined) {
-          quizPoints = progress.quizScore;
+          const maxQuizPoints = day.quizPointsOnTime;
+          if (maxQuizPoints !== undefined && maxQuizPoints >= 0 && progress.quizTotal && progress.quizTotal > 0) {
+            quizPoints = Math.round((progress.quizScore / progress.quizTotal) * maxQuizPoints);
+          } else {
+            quizPoints = progress.quizScore;
+          }
         }
 
         let taskPoints = 0;
