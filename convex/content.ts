@@ -1097,25 +1097,43 @@ export const resetSingleQuizAttempt = mutation({
 
     if (progress.quizScore && progress.quizScore > 0) {
       const user = await ctx.db.get(progress.userId);
-      if (user) {
-        await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - progress.quizScore) });
+      const day = await ctx.db.get(progress.dayId);
+      if (user && day) {
+        let quizPointsEarned = progress.quizScore;
+        
+        // Match proportional calculation
+        const isLate = day.deadlineAt && Date.now() > day.deadlineAt;
+        const maxPoints = (isLate && day.quizPointsLate !== undefined) 
+          ? day.quizPointsLate 
+          : day.quizPointsOnTime;
+          
+        if (maxPoints !== undefined && maxPoints > 0 && progress.quizTotal && progress.quizTotal > 0) {
+          quizPointsEarned = Math.round((progress.quizScore / progress.quizTotal) * maxPoints);
+        }
+        
+        await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - quizPointsEarned) });
       }
     }
 
-    // Reset quiz progress fields
-    await ctx.db.patch(args.progressId, {
-      quizCompleted: false,
-      quizScore: undefined,
-      quizTotal: undefined,
-      quizAnswers: undefined,
-      quizState: undefined,
-      completedSections: [],
-    });
+    // Reset ALL progress records for this user & day in case of duplicates (race condition)
+    const duplicates = await ctx.db.query("userProgress")
+      .withIndex("by_userId_dayId", (q) => q.eq("userId", progress.userId).eq("dayId", progress.dayId))
+      .collect();
 
-    // Delete the associated quiz attempt record
-    const attempt = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", args.progressId)).first();
-    if (attempt) {
-      await ctx.db.delete(attempt._id);
+    for (const dup of duplicates) {
+      await ctx.db.patch(dup._id, {
+        quizCompleted: false,
+        quizScore: undefined,
+        quizTotal: undefined,
+        quizAnswers: undefined,
+        quizState: undefined,
+        completedSections: [],
+      });
+
+      const attempt = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", dup._id)).first();
+      if (attempt) {
+        await ctx.db.delete(attempt._id);
+      }
     }
   }
 });
