@@ -54,6 +54,10 @@ export default defineSchema({
     taskPointsLate: v.optional(v.number()),
     feedbackEnabled: v.optional(v.boolean()),
     attendanceEnabled: v.optional(v.boolean()),
+    // Points awarded for attendance on this day. Optional for backwards
+    // compatibility: days created before this field existed fall back to the
+    // historical hardcoded default of 5 (see ATTENDANCE_POINTS_DEFAULT).
+    attendancePoints: v.optional(v.number()),
     attendanceFeedbackQuestion: v.optional(v.string()),
     starRatingEnabled: v.optional(v.boolean()),
     feedbackQuestion: v.optional(v.string()),
