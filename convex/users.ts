@@ -217,9 +217,13 @@ export const getLeaderboard = query({
         // after switching, while leaving the underlying progress/submission rows (and
         // the incrementally-tracked student.totalPoints) untouched for backwards
         // compatibility — see BUG 4 in fix.md.
+        // If the student has no department set, don't exclude department-restricted
+        // days — only exclude a day when the student HAS a department and it does
+        // not match, otherwise students with no department would lose credit for
+        // every department-targeted day they completed.
         const isDeptRestricted = day.targetDepartments && day.targetDepartments.length > 0;
         const countsForLeaderboard = !isDeptRestricted ||
-          (student.department && day.targetDepartments!.includes(student.department));
+          !student.department || day.targetDepartments!.includes(student.department);
         if (!countsForLeaderboard) {
           continue;
         }
@@ -730,12 +734,17 @@ export const getUserPointsBreakdown = query({
     // this student's department/year (mirrors convex/content.ts getDays filtering),
     // not every active day with attendanceEnabled across all departments/years —
     // otherwise this disagrees with the admin Completion page's per-student totals.
+    // If the student has no department/year set, don't filter by that axis at all —
+    // treat every department/year-targeted day as applying to them (matches
+    // pre-existing behavior for such students; without this, students with no
+    // department set would have every department-targeted day excluded,
+    // collapsing their denominator to 0).
     const attendanceRequiredDays = activeDays.filter((d) => {
       if (!d.attendanceEnabled) return false;
       const depOk = !d.targetDepartments || d.targetDepartments.length === 0 ||
-        (targetUser.department && d.targetDepartments.includes(targetUser.department));
+        !targetUser.department || d.targetDepartments.includes(targetUser.department);
       const yearOk = !d.targetYears || d.targetYears.length === 0 ||
-        (targetUser.year && d.targetYears.includes(targetUser.year));
+        !targetUser.year || d.targetYears.includes(targetUser.year);
       return depOk && yearOk;
     });
 
@@ -850,11 +859,14 @@ export const getBootcampCompletionReport = query({
     // targeted content only counts for students it actually targets — mirrors the
     // filtering in convex/content.ts getDays and the leaderboard calc in getLeaderboard,
     // so "total possible points/days" line up with what a student could realistically earn.
+    // If the student has no department/year set, don't filter by that axis —
+    // otherwise a student with no department would have every department-targeted
+    // day excluded, collapsing their possible-points/days denominators to 0.
     const dayAppliesToStudent = (day: any, student: any) => {
       const depOk = !day.targetDepartments || day.targetDepartments.length === 0 ||
-        (student.department && day.targetDepartments.includes(student.department));
+        !student.department || day.targetDepartments.includes(student.department);
       const yearOk = !day.targetYears || day.targetYears.length === 0 ||
-        (student.year && day.targetYears.includes(student.year));
+        !student.year || day.targetYears.includes(student.year);
       return depOk && yearOk;
     };
 
