@@ -188,6 +188,19 @@ export const deleteWeek = mutation({
   args: { weekId: v.id("weeks") },
   handler: async (ctx, args) => {
     await checkAdmin(ctx);
+
+    // Deleting a week must also delete its days — otherwise a day's weekId
+    // points at nothing, and anything that resolves that day's week (e.g.
+    // listSubmissions, listQuizSubmissions) shows "Unknown Week" forever even
+    // though the day itself, and any submissions/progress on it, still exist.
+    const orphanedDays = await ctx.db
+      .query("days")
+      .withIndex("by_weekId", (q) => q.eq("weekId", args.weekId))
+      .collect();
+    for (const day of orphanedDays) {
+      await ctx.db.delete(day._id);
+    }
+
     return await ctx.db.delete(args.weekId);
   },
 });
