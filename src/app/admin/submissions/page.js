@@ -2,7 +2,7 @@
 
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { motion } from "framer-motion";
 
 export default function SubmissionsPage() {
@@ -41,9 +41,15 @@ export default function SubmissionsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, statusFilter, volunteerFilter, weekFilter, dayFilter, departmentFilter, yearFilter]);
+  // Reset pagination to page 1 whenever the search/filter criteria change.
+  // Adjusting state during render (instead of in an effect) avoids an extra
+  // render pass — see https://react.dev/learn/you-might-not-need-an-effect
+  const filterKey = `${searchQuery}|${statusFilter}|${volunteerFilter}|${weekFilter}|${dayFilter}|${departmentFilter}|${yearFilter}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey);
+    if (currentPage !== 1) setCurrentPage(1);
+  }
 
   const targetSubmissions = activeTab === "Tasks" ? submissions : descriptiveSubmissions;
 

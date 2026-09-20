@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
+import { useState } from "react";
 import { api } from "../../../../convex/_generated/api";
 import Link from "next/link";
 import { Skeleton } from "../../../components/ui/skeleton";
@@ -9,7 +10,8 @@ import LinkifiedText from "@/components/LinkifiedText";
 
 export default function RoadmapPage() {
   const weeks = useQuery(api.content.getWeeks);
-  
+  const [now] = useState(() => Date.now());
+
   if (weeks === undefined) {
     return (
       <div className="max-w-4xl mx-auto space-y-6 pt-10">
@@ -47,7 +49,6 @@ export default function RoadmapPage() {
 
         <div className="space-y-16">
           {weeks.map((week, index) => {
-            const now = Date.now();
             const isWeekLocked = week.unlockAt && now < week.unlockAt;
             return (
             <motion.div
@@ -106,7 +107,7 @@ export default function RoadmapPage() {
 
 function WeekDays({ weekId, isWeekLocked }) {
   const days = useQuery(api.content.getDays, { weekId });
-  const now = Date.now();
+  const [now] = useState(() => Date.now());
 
   if (days === undefined) {
     return (

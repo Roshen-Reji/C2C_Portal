@@ -80,16 +80,84 @@ export default function StudentCodingPage() {
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [evalResult, setEvalResult] = useState(null);
 
-  // Check if user already has feedback on load
+  const showToast = (msg) => {
+    setAntiCheatToast(msg);
+    setTimeout(() => {
+      setAntiCheatToast((cur) => (cur === msg ? "" : cur));
+    }, 3500);
+  };
+
+  const activeQuestion = questions[activeQuestionIndex];
+  const activeQId = activeQuestion?._id;
+  const currentLang = (activeQId && languages[activeQId]) || "python";
+  const currentCode =
+    (activeQId && codes[activeQId] !== undefined)
+      ? codes[activeQId]
+      : (activeQuestion ? STARTER_TEMPLATES[currentLang] || "" : "");
+
+  const handleFinishRound = async (isTimeUp = false) => {
+    if (
+      !isTimeUp &&
+      !confirm(
+        "Are you ready to submit your solutions and receive AI evaluation? Coding carry NO marks."
+      )
+    ) {
+      return;
+    }
+
+    // Auto-save active question code first
+    if (activeQuestion && currentCode.trim()) {
+      try {
+        await submitAnswerMutation({
+          dayId,
+          questionId: activeQuestion._id,
+          difficulty: selectedDifficulty,
+          code: currentCode,
+          language: currentLang,
+        });
+      } catch (e) {
+        console.error("Autosave error:", e);
+      }
+    }
+
+    setStage("EVALUATING");
+    setIsEvaluating(true);
+
+    try {
+      const res = await evaluateRoundAction({
+        dayId,
+        difficulty: selectedDifficulty,
+      });
+      setEvalResult(res.feedback || "Evaluation complete!");
+      setStage("FEEDBACK");
+    } catch (err) {
+      console.error("Evaluation action error:", err);
+      setEvalResult(
+        `### Evaluation Completed\n\nYour code submissions have been recorded in the database! Note: AI feedback generation encountered an error: ${
+          err?.message || "Service unavailable"
+        }. You may re-trigger evaluation later.`
+      );
+      setStage("FEEDBACK");
+    } finally {
+      setIsEvaluating(false);
+    }
+  };
+
+  // Check if user already has feedback on load.
+  // This synchronizes local state with an async Convex query result, which
+  // is the documented use case for useEffect (not the render-time-adjustment
+  // anti-pattern) — the guard conditions prevent re-firing once applied.
   useEffect(() => {
     if (existingFeedback && stage === "PICK_DIFFICULTY" && !evalResult) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setEvalResult(existingFeedback.feedback);
       setSelectedDifficulty(existingFeedback.difficulty || "beginner");
       setStage("FEEDBACK");
     }
   }, [existingFeedback, stage, evalResult]);
 
-  // Prepopulate codes and languages from existing submissions
+  // Prepopulate codes and languages from existing submissions (async Convex
+  // query result) — legitimate external-sync use of useEffect.
   useEffect(() => {
     if (existingSubmissions && existingSubmissions.length > 0) {
       const codeMap = {};
@@ -100,15 +168,17 @@ export default function StudentCodingPage() {
         langMap[sub.questionId] = sub.language;
         savedMap[sub.questionId] = true;
       });
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCodes((prev) => ({ ...codeMap, ...prev }));
       setLanguages((prev) => ({ ...langMap, ...prev }));
       setSavedStatus((prev) => ({ ...savedMap, ...prev }));
     }
   }, [existingSubmissions]);
 
-  // Timer initialization when entering CODING stage
+  // Timer initialization when entering CODING stage (depends on async config query)
   useEffect(() => {
     if (stage === "CODING" && config?.timerEnabled && config?.timerDuration && timeLeft === null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setTimeLeft(config.timerDuration);
     }
   }, [stage, config, timeLeft]);
@@ -118,7 +188,8 @@ export default function StudentCodingPage() {
     if (stage !== "CODING" || timeLeft === null) return;
 
     if (timeLeft <= 0) {
-      // Time is up! Auto-finish
+      // Time is up! Auto-finish (timer-driven action, not a render sync)
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       handleFinishRound(true);
       return;
     }
@@ -202,21 +273,6 @@ export default function StudentCodingPage() {
     };
   }, [stage]);
 
-  const showToast = (msg) => {
-    setAntiCheatToast(msg);
-    setTimeout(() => {
-      setAntiCheatToast((cur) => (cur === msg ? "" : cur));
-    }, 3500);
-  };
-
-  const activeQuestion = questions[activeQuestionIndex];
-  const activeQId = activeQuestion?._id;
-  const currentLang = (activeQId && languages[activeQId]) || "python";
-  const currentCode =
-    (activeQId && codes[activeQId] !== undefined)
-      ? codes[activeQId]
-      : (activeQuestion ? STARTER_TEMPLATES[currentLang] || "" : "");
-
   const handleCodeChange = (newCode) => {
     if (!activeQId) return;
     setCodes((prev) => ({ ...prev, [activeQId]: newCode }));
@@ -258,54 +314,6 @@ export default function StudentCodingPage() {
         ...prev,
         [activeQId]: STARTER_TEMPLATES[currentLang] || "",
       }));
-    }
-  };
-
-  const handleFinishRound = async (isTimeUp = false) => {
-    if (
-      !isTimeUp &&
-      !confirm(
-        "Are you ready to submit your solutions and receive AI evaluation? Coding carry NO marks."
-      )
-    ) {
-      return;
-    }
-
-    // Auto-save active question code first
-    if (activeQuestion && currentCode.trim()) {
-      try {
-        await submitAnswerMutation({
-          dayId,
-          questionId: activeQuestion._id,
-          difficulty: selectedDifficulty,
-          code: currentCode,
-          language: currentLang,
-        });
-      } catch (e) {
-        console.error("Autosave error:", e);
-      }
-    }
-
-    setStage("EVALUATING");
-    setIsEvaluating(true);
-
-    try {
-      const res = await evaluateRoundAction({
-        dayId,
-        difficulty: selectedDifficulty,
-      });
-      setEvalResult(res.feedback || "Evaluation complete!");
-      setStage("FEEDBACK");
-    } catch (err) {
-      console.error("Evaluation action error:", err);
-      setEvalResult(
-        `### Evaluation Completed\n\nYour code submissions have been recorded in the database! Note: AI feedback generation encountered an error: ${
-          err?.message || "Service unavailable"
-        }. You may re-trigger evaluation later.`
-      );
-      setStage("FEEDBACK");
-    } finally {
-      setIsEvaluating(false);
     }
   };
 
@@ -612,7 +620,7 @@ export default function StudentCodingPage() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <span className="font-mono text-[9px] uppercase tracking-widest px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold mb-2 inline-block">
-                  {selectedDifficulty.toUpperCase()} // SUBMITTED FOR REVIEW
+                  {selectedDifficulty.toUpperCase()} {"// SUBMITTED FOR REVIEW"}
                 </span>
                 <h1 className="font-display font-black text-2xl md:text-3xl uppercase tracking-tight text-black dark:text-white mt-1">
                   AI Feedback & Submission Status
@@ -773,7 +781,7 @@ export default function StudentCodingPage() {
           <div className="h-4 w-[1px] bg-black/10 dark:bg-white/10" />
           <div className="flex items-center gap-2">
             <span className="font-display font-black text-sm tracking-tight uppercase">
-              DAY_{day.order || 1} // CODING
+              DAY_{day.order || 1} {"// CODING"}
             </span>
             <span
               className={`font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded font-bold ${

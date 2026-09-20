@@ -29,6 +29,21 @@ export default function AdminCodingManagementPage() {
 
   const codingPointsTotal = day?.codingPointsTotal || 0;
 
+  // Form state for creating/editing a question
+  const [editingQuestion, setEditingQuestion] = useState(null);
+  const [isSavingQuestion, setIsSavingQuestion] = useState(false);
+
+  // Syncs local timer form fields from the async Convex config query.
+  useEffect(() => {
+    if (config) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setTimerEnabled(config.timerEnabled || false);
+      if (config.timerDuration) {
+        setTimerMinutes(Math.round(config.timerDuration / 60));
+      }
+    }
+  }, [config]);
+
   if (currentUser === undefined || day === undefined) {
     return (
       <div className="min-h-screen flex items-center justify-center p-8 bg-white dark:bg-[#070707]">
@@ -43,24 +58,11 @@ export default function AdminCodingManagementPage() {
     return (
       <div className="min-h-screen flex items-center justify-center p-8 bg-white dark:bg-[#070707]">
         <p className="font-mono text-xs uppercase tracking-widest text-red-500">
-          UNAUTHORIZED_ACCESS // ADMINS ONLY
+          UNAUTHORIZED_ACCESS {"// ADMINS ONLY"}
         </p>
       </div>
     );
   }
-
-  // Form state for creating/editing a question
-  const [editingQuestion, setEditingQuestion] = useState(null);
-  const [isSavingQuestion, setIsSavingQuestion] = useState(false);
-
-  useEffect(() => {
-    if (config) {
-      setTimerEnabled(config.timerEnabled || false);
-      if (config.timerDuration) {
-        setTimerMinutes(Math.round(config.timerDuration / 60));
-      }
-    }
-  }, [config]);
 
   const beginnerQuestions = allQuestions.filter((q) => q.difficulty === "beginner");
   const intermediateQuestions = allQuestions.filter((q) => q.difficulty === "intermediate");
@@ -224,7 +226,7 @@ export default function AdminCodingManagementPage() {
             </button>
             <span className="text-black/20 dark:text-white/20 font-mono text-xs">/</span>
             <span className="font-mono text-[10px] uppercase tracking-widest text-black/60 dark:text-white/60">
-              DAY_{day?.order || 0} // {day?.title}
+              DAY_{day?.order || 0} {"//"} {day?.title}
             </span>
           </div>
 
@@ -445,7 +447,7 @@ export default function AdminCodingManagementPage() {
               <div className="flex items-center justify-between mb-4 pb-3 border-b border-black/[0.08] dark:border-white/[0.08]">
                 <div>
                   <p className="font-mono text-[9px] tracking-[0.3em] text-black/40 dark:text-white/40 uppercase">
-                    {editingQuestion.questionId ? "EDIT_QUESTION" : "NEW_QUESTION"} // {activeTab.toUpperCase()}
+                    {editingQuestion.questionId ? "EDIT_QUESTION" : "NEW_QUESTION"} {"//"} {activeTab.toUpperCase()}
                   </p>
                   <h3 className="font-display font-bold text-lg uppercase tracking-tight">
                     {editingQuestion.title || "Untitled Problem"}
@@ -610,7 +612,7 @@ export default function AdminCodingManagementPage() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1.5">
                       <span className="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded bg-black/5 dark:bg-white/10 text-black/60 dark:text-white/60">
-                        Q{idx + 1} // ORDER: {q.order}
+                        Q{idx + 1} {"//"} ORDER: {q.order}
                       </span>
                       <span
                         className={`font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded ${
