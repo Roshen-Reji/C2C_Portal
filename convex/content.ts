@@ -485,7 +485,10 @@ export const saveQuizResult = mutation({
           ? day.quizPointsLate 
           : day.quizPointsOnTime;
           
-        if (maxPoints !== undefined && maxPoints > 0 && args.total > 0) {
+        // maxPoints === 0 is a deliberate "this quiz is worth zero points"
+        // configuration, not "no cap configured" — using > 0 here silently
+        // fell through to awarding the raw (unscaled) score instead of 0.
+        if (maxPoints !== undefined && maxPoints >= 0 && args.total > 0) {
           quizPointsEarned = Math.round((args.score / args.total) * maxPoints);
         }
 
@@ -737,7 +740,10 @@ export const submitQuizAnswer = mutation({
           ? day.quizPointsLate 
           : day?.quizPointsOnTime;
           
-        if (maxPoints !== undefined && maxPoints > 0 && quizTotalQuestions > 0) {
+        // maxPoints === 0 is a deliberate "this quiz is worth zero points"
+        // configuration, not "no cap configured" — using > 0 here silently
+        // fell through to awarding the raw (unscaled) score instead of 0.
+        if (maxPoints !== undefined && maxPoints >= 0 && quizTotalQuestions > 0) {
           quizPointsEarned = Math.round((newQuizScore / quizTotalQuestions) * maxPoints);
         }
         
@@ -1108,13 +1114,16 @@ export const resetAllQuizAttempts = mutation({
         const user = await ctx.db.get(p.userId);
         if (user) {
           let quizPointsEarned = p.quizScore;
-          
+
           const isLate = day.deadlineAt && Date.now() > day.deadlineAt;
-          const maxPoints = (isLate && day.quizPointsLate !== undefined) 
-            ? day.quizPointsLate 
+          const maxPoints = (isLate && day.quizPointsLate !== undefined)
+            ? day.quizPointsLate
             : day.quizPointsOnTime;
-            
-          if (maxPoints !== undefined && maxPoints > 0 && p.quizTotal && p.quizTotal > 0) {
+
+          // maxPoints === 0 means the quiz was deliberately configured to
+          // award zero points — must deduct the same 0 that was actually
+          // awarded, not the raw (never-awarded) score.
+          if (maxPoints !== undefined && maxPoints >= 0 && p.quizTotal && p.quizTotal > 0) {
             quizPointsEarned = Math.round((p.quizScore / p.quizTotal) * maxPoints);
           }
           
@@ -1163,17 +1172,23 @@ export const resetSingleQuizAttempt = mutation({
       const day = await ctx.db.get(progress.dayId);
       if (user && day) {
         let quizPointsEarned = progress.quizScore;
-        
+
         // Match proportional calculation
         const isLate = day.deadlineAt && Date.now() > day.deadlineAt;
-        const maxPoints = (isLate && day.quizPointsLate !== undefined) 
-          ? day.quizPointsLate 
+        const maxPoints = (isLate && day.quizPointsLate !== undefined)
+          ? day.quizPointsLate
           : day.quizPointsOnTime;
-          
-        if (maxPoints !== undefined && maxPoints > 0 && progress.quizTotal && progress.quizTotal > 0) {
+
+        // maxPoints === 0 means the quiz was deliberately configured to
+        // award zero points — must deduct the same 0 that was actually
+        // awarded, not the raw (never-awarded) score. Previously this fell
+        // through to the raw score whenever maxPoints was 0, so resetting a
+        // zero-point quiz could wrongly subtract points the student never
+        // received.
+        if (maxPoints !== undefined && maxPoints >= 0 && progress.quizTotal && progress.quizTotal > 0) {
           quizPointsEarned = Math.round((progress.quizScore / progress.quizTotal) * maxPoints);
         }
-        
+
         await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - quizPointsEarned) });
       }
     }

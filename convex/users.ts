@@ -238,9 +238,18 @@ export const getLeaderboard = query({
           continue;
         }
 
+        // Scale by the day's configured quizPointsOnTime, matching the
+        // actual award logic in submitQuizAnswer — using the raw quizScore
+        // disagrees with what a student was actually awarded whenever the
+        // day scales points (including deliberately setting them to 0).
         let quizPoints = 0;
         if (progress && progress.quizCompleted && progress.quizScore !== undefined) {
-          quizPoints = progress.quizScore;
+          const maxQuizPoints = day.quizPointsOnTime;
+          if (maxQuizPoints !== undefined && maxQuizPoints >= 0 && progress.quizTotal && progress.quizTotal > 0) {
+            quizPoints = Math.round((progress.quizScore / progress.quizTotal) * maxQuizPoints);
+          } else {
+            quizPoints = progress.quizScore;
+          }
         }
 
         let taskPoints = 0;
@@ -717,15 +726,33 @@ export const getUserPointsBreakdown = query({
 
     let totalCalculatedPoints = 0;
 
-    const breakdown = unlockedDays.map(({ day, week }) => {
+    // Only include days that actually target this student's department —
+    // matching getLeaderboard's actualTotal (BUG 4 fix) exactly, so the
+    // profile drawer's "TOTAL EARNED" always agrees with the leaderboard
+    // instead of counting other departments' content the student was only
+    // ever browsing. A student with no department set isn't filtered (same
+    // reasoning as the leaderboard/completion-report fixes elsewhere).
+    const deptFilteredDays = unlockedDays.filter(({ day }) => {
+      const isDeptRestricted = day.targetDepartments && day.targetDepartments.length > 0;
+      return !isDeptRestricted || !targetUser.department || day.targetDepartments!.includes(targetUser.department);
+    });
+
+    const breakdown = deptFilteredDays.map(({ day, week }) => {
       const progress = progressByDay.get(day._id);
       const submission = submissionsByDay.get(day._id);
       const descSub = descSubmissionsByDay.get(day._id);
 
+      // Scale by the day's configured quizPointsOnTime, matching the actual
+      // award logic — see the same fix in getLeaderboard above.
       let quizPoints = 0;
       let quizCompletedAt = null;
       if (progress && progress.quizCompleted && progress.quizScore !== undefined) {
-        quizPoints = progress.quizScore;
+        const maxQuizPoints = day.quizPointsOnTime;
+        if (maxQuizPoints !== undefined && maxQuizPoints >= 0 && progress.quizTotal && progress.quizTotal > 0) {
+          quizPoints = Math.round((progress.quizScore / progress.quizTotal) * maxQuizPoints);
+        } else {
+          quizPoints = progress.quizScore;
+        }
         quizCompletedAt = progress._creationTime;
       }
 
@@ -959,9 +986,16 @@ export const getBootcampCompletionReport = query({
           .filter((s) => s.userId === student._id && s.dayId === day._id && s.isScored && (s.pointsAwarded || 0) > 0)
           .reduce((sum, s) => sum + (s.pointsAwarded || 0), 0);
 
+        // Scale by the day's configured quizPointsOnTime, matching the
+        // actual award logic — see the same fix in getLeaderboard.
         let quizPoints = 0;
         if (progress && progress.quizCompleted && progress.quizScore !== undefined) {
-          quizPoints = progress.quizScore;
+          const maxQuizPoints = day.quizPointsOnTime;
+          if (maxQuizPoints !== undefined && maxQuizPoints >= 0 && progress.quizTotal && progress.quizTotal > 0) {
+            quizPoints = Math.round((progress.quizScore / progress.quizTotal) * maxQuizPoints);
+          } else {
+            quizPoints = progress.quizScore;
+          }
         }
 
         let taskPoints = 0;
@@ -1103,21 +1137,36 @@ export const updateQuizScore = mutation({
       if (args.newScore < 0) {
         throw new Error("Score cannot be negative.");
       }
-      
+
       const maxScore = progress.quizTotal || 0;
       if (maxScore > 0 && args.newScore > maxScore) {
         throw new Error(`Score cannot exceed the maximum points (${maxScore}).`);
       }
 
-      // Calculate delta and update user totalPoints
+      // newScore/oldScore are raw "questions correct" counts (bounded by
+      // quizTotal, the question count — see the frontend's maxScore), not
+      // points. Convert both to actual points the same way submitQuizAnswer
+      // does (scaled by the day's quizPointsOnTime) before adjusting
+      // totalPoints — adding the raw delta directly double-counted or
+      // under-counted points on any day that scales them, including a day
+      // deliberately configured to award 0 points.
+      const day = await ctx.db.get(args.dayId);
+      const maxQuizPoints = day?.quizPointsOnTime;
+      const toPoints = (rawScore: number) => {
+        if (maxQuizPoints !== undefined && maxQuizPoints >= 0 && maxScore > 0) {
+          return Math.round((rawScore / maxScore) * maxQuizPoints);
+        }
+        return rawScore;
+      };
+
       const oldScore = progress.quizScore || 0;
-      const delta = args.newScore - oldScore;
-      
+      const delta = toPoints(args.newScore) - toPoints(oldScore);
+
       if (delta !== 0) {
         const user = await ctx.db.get(args.targetUserId);
         if (user) {
-          await ctx.db.patch(user._id, { 
-            totalPoints: Math.max(0, (user.totalPoints || 0) + delta) 
+          await ctx.db.patch(user._id, {
+            totalPoints: Math.max(0, (user.totalPoints || 0) + delta)
           });
         }
       }
