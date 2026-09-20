@@ -61,7 +61,7 @@ Handles all distributed processing and state persistence securely on the server.
 - `submissions.ts`: Quality control mutations for evaluating operative performance.
 
 ### FRONTEND VISUALIZER (`src/`)
-Compiles UI topology, routing, and data visualization dashboards.
+Compiles UItopology, routing, and data visualization dashboards.
 - `app/admin/`: Shielded routes for the Mainframe Control Interface and Staff Portal.
 - `app/dashboard/`: Shielded routes for the Initiate Cognitive Vault.
 - `components/`: Modular, reusable interface components (e.g., `AppSidebar`, dynamic Data Visualization elements).
