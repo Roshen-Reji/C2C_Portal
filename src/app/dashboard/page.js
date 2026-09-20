@@ -55,8 +55,8 @@ export default function DashboardPage() {
   const pendingTasks = progress?.activePendingTasks || 0;
 
   // Overall Journey
-  const overallTotal = totalDays + totalTasks + totalQuizzes;
-  const overallCompleted = totalDays > 0 ? submittedDays + approvedDays + quizCompleted : 0; // Keeping simplistic overall calculation, or maybe update it to reflect tasks + quizzes + readings? Wait, overall total used to be totalDays * 3.
+  const overallTotal = (totalTasks * 2) + totalQuizzes;
+  const overallCompleted = overallTotal > 0 ? submittedDays + approvedDays + quizCompleted : 0;
   const overallPct = overallTotal > 0 ? Math.round((overallCompleted / overallTotal) * 100) : 0;
 
   return (

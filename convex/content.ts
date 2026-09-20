@@ -358,9 +358,22 @@ export const getMyProgress = query({
     }
 
     const totalDays = unlockedDays.length;
-    const submittedDays = mySubmissions.length;
-    const approvedDays = mySubmissions.filter((s) => s.status === "Approved").length;
-    const quizCompleted = myProgress.filter((p) => p.quizCompleted).length;
+    
+    // Filter out submissions for deleted/locked days, or days that no longer have tasks
+    const unlockedDayIds = new Set(unlockedDays.map(d => d._id.toString()));
+    const unlockedTaskDayIds = new Set(unlockedDays.filter(d => !!d.taskDescription).map(d => d._id.toString()));
+
+    const validSubmissions = mySubmissions.filter(s => unlockedTaskDayIds.has(s.dayId.toString()));
+    const validProgress = myProgress.filter(p => unlockedDayIds.has(p.dayId.toString()));
+
+    // Use Sets to deduplicate multiple submissions for the same day (e.g. from admins testing)
+    const submittedDayIds = new Set(validSubmissions.map(s => s.dayId.toString()));
+    const approvedDayIds = new Set(validSubmissions.filter(s => s.status === "Approved").map(s => s.dayId.toString()));
+    const quizCompletedDayIds = new Set(validProgress.filter(p => p.quizCompleted).map(p => p.dayId.toString()));
+
+    const submittedDays = submittedDayIds.size;
+    const approvedDays = approvedDayIds.size;
+    const quizCompleted = quizCompletedDayIds.size;
 
     for (const week of sortedWeeks) {
       if (week.unlockAt && now < week.unlockAt) continue;
