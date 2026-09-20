@@ -226,6 +226,7 @@ export const updateDay = mutation({
     starRatingEnabled: v.optional(v.boolean()),
     feedbackQuestion: v.optional(v.string()),
     codingEnabled: v.optional(v.boolean()),
+    codingPointsTotal: v.optional(v.number()),
     references: v.optional(v.array(v.string())),
     order: v.optional(v.number()),
     taskDescription: v.optional(v.string()),
@@ -298,30 +299,6 @@ export const upsertQuiz = mutation({
 
     if (existing) {
       await ctx.db.patch(existing._id, quizData);
-      
-      const allProgress = await ctx.db.query("userProgress").collect();
-      const relevantProgress = allProgress.filter(p => p.dayId === args.dayId && (p.quizCompleted || p.quizState || (p.completedSections ?? []).length > 0));
-      
-      for (const p of relevantProgress) {
-        if (p.quizScore && p.quizScore > 0) {
-          const user = await ctx.db.get(p.userId);
-          if (user) {
-            await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - p.quizScore) });
-          }
-        }
-        await ctx.db.patch(p._id, {
-          quizCompleted: false,
-          quizScore: undefined,
-          quizTotal: undefined,
-          quizAnswers: undefined,
-          quizState: undefined,
-          completedSections: [],
-        });
-        const attempt = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", p._id)).first();
-        if (attempt) {
-          await ctx.db.delete(attempt._id);
-        }
-      }
     } else {
       await ctx.db.insert("quizzes", { dayId: args.dayId, ...quizData });
     }
@@ -465,6 +442,9 @@ export const saveQuizResult = mutation({
     const day = await ctx.db.get(args.dayId);
     if (!day) throw new Error("DAY_NOT_FOUND");
 
+    const shouldMarkAttendance = day.attendanceEnabled === true && (!existing || !existing.attendanceMarked);
+    const attendancePts = shouldMarkAttendance ? 5 : 0;
+
     // Only award points the FIRST time they complete the quiz
     if (!existing || !existing.quizCompleted) {
       const user = await ctx.db.get(userId);
@@ -472,8 +452,8 @@ export const saveQuizResult = mutation({
       const isBrowsingYear = day.targetYears && day.targetYears.length > 0 && user?.year && !day.targetYears.includes(user.year);
       const isBrowsing = isBrowsingDept || isBrowsingYear;
       if (user && !isBrowsing) {
-        // Award points based on the number of correct answers (score)
-        const pointsToAdd = args.score;
+        // Award points based on the number of correct answers (score) + attendance points if enabled
+        const pointsToAdd = args.score + attendancePts;
         await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + pointsToAdd });
       }
     }
@@ -483,6 +463,7 @@ export const saveQuizResult = mutation({
         quizCompleted: true,
         quizScore: args.score,
         quizTotal: args.total,
+        ...(shouldMarkAttendance ? { attendanceMarked: true } : {}),
         ...(args.feedbackResponse !== undefined ? { feedbackResponse: args.feedbackResponse } : {}),
       });
       if (args.quizAnswers !== undefined) {
@@ -504,6 +485,7 @@ export const saveQuizResult = mutation({
         quizScore: args.score,
         quizTotal: args.total,
         videoWatchPercent: 0,
+        ...(shouldMarkAttendance ? { attendanceMarked: true } : {}),
         ...(args.feedbackResponse !== undefined ? { feedbackResponse: args.feedbackResponse } : {}),
       });
       if (args.quizAnswers !== undefined) {
@@ -684,13 +666,14 @@ export const submitQuizAnswer = mutation({
       
       // Auto-mark attendance if the day has attendance enabled and ANY one quiz is done
       const shouldMarkAttendance = day?.attendanceEnabled === true;
+      const attendanceToAdd = (shouldMarkAttendance && !existing.attendanceMarked) ? 5 : 0;
 
-      // Award points logic ONLY when fully completed
+      // Award points logic ONLY when fully completed and not already completed
       const isBrowsingDept = day?.targetDepartments && day.targetDepartments.length > 0 && user?.department && !day.targetDepartments.includes(user.department);
       const isBrowsingYear = day?.targetYears && day.targetYears.length > 0 && user?.year && !day.targetYears.includes(user.year);
       const isBrowsing = isBrowsingDept || isBrowsingYear;
-      if (isFullyCompleted && user && !isBrowsing) {
-        await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + newQuizScore });
+      if (!existing.quizCompleted && isFullyCompleted && user && !isBrowsing) {
+        await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + newQuizScore + attendanceToAdd });
       }
 
       await ctx.db.patch(existing._id, {
@@ -1094,6 +1077,22 @@ export const resetSingleQuizAttempt = mutation({
       if (user) {
         await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - progress.quizScore) });
       }
+    }
+
+    // Reset quiz progress fields
+    await ctx.db.patch(args.progressId, {
+      quizCompleted: false,
+      quizScore: undefined,
+      quizTotal: undefined,
+      quizAnswers: undefined,
+      quizState: undefined,
+      completedSections: [],
+    });
+
+    // Delete the associated quiz attempt record
+    const attempt = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", args.progressId)).first();
+    if (attempt) {
+      await ctx.db.delete(attempt._id);
     }
   }
 });

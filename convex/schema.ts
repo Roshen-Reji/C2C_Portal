@@ -58,6 +58,7 @@ export default defineSchema({
     starRatingEnabled: v.optional(v.boolean()),
     feedbackQuestion: v.optional(v.string()),
     codingEnabled: v.optional(v.boolean()),
+    codingPointsTotal: v.optional(v.number()),
     order: v.number(),
     taskDescription: v.optional(v.string()),
     taskRequirements: v.optional(v.array(v.string())),
@@ -193,6 +194,7 @@ export default defineSchema({
     description: v.string(),
     sampleInput: v.optional(v.string()),
     sampleOutput: v.optional(v.string()),
+    maxPoints: v.optional(v.number()),
     order: v.number(),
   })
     .index("by_dayId_and_difficulty", ["dayId", "difficulty"])
@@ -212,6 +214,11 @@ export default defineSchema({
     code: v.string(),
     language: v.string(),
     submittedAt: v.number(),
+    status: v.optional(v.string()),
+    pointsAwarded: v.optional(v.number()),
+    reviewedBy: v.optional(v.id("users")),
+    reviewedAt: v.optional(v.number()),
+    isScored: v.optional(v.boolean()),
   })
     .index("by_userId_and_dayId", ["userId", "dayId"])
     .index("by_userId_and_questionId", ["userId", "questionId"])

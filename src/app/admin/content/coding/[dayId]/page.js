@@ -24,6 +24,7 @@ export default function AdminCodingManagementPage() {
   const [activeTab, setActiveTab] = useState("beginner");
   const [timerEnabled, setTimerEnabled] = useState(false);
   const [timerMinutes, setTimerMinutes] = useState(30);
+  const [codingPointsTotal, setCodingPointsTotal] = useState(0);
   const [isSavingConfig, setIsSavingConfig] = useState(false);
   const [configSaved, setConfigSaved] = useState(false);
 
@@ -39,6 +40,12 @@ export default function AdminCodingManagementPage() {
       }
     }
   }, [config]);
+
+  useEffect(() => {
+    if (day) {
+      setCodingPointsTotal(day.codingPointsTotal || 0);
+    }
+  }, [day]);
 
   if (currentUser === undefined || day === undefined) {
     return (
@@ -78,6 +85,7 @@ export default function AdminCodingManagementPage() {
         dayId,
         timerEnabled,
         timerDuration: timerEnabled ? (parseInt(timerMinutes) || 30) * 60 : undefined,
+        codingPointsTotal: Math.max(0, parseInt(codingPointsTotal) || 0),
       });
       setConfigSaved(true);
       setTimeout(() => setConfigSaved(false), 2000);
@@ -98,6 +106,7 @@ export default function AdminCodingManagementPage() {
       description: "",
       sampleInput: "",
       sampleOutput: "",
+      maxPoints: 10,
       order: currentQuestions.length + 1,
     });
   };
@@ -111,6 +120,7 @@ export default function AdminCodingManagementPage() {
       description: q.description,
       sampleInput: q.sampleInput || "",
       sampleOutput: q.sampleOutput || "",
+      maxPoints: q.maxPoints ?? 10,
       order: q.order,
     });
   };
@@ -132,6 +142,7 @@ export default function AdminCodingManagementPage() {
         description: editingQuestion.description.trim(),
         sampleInput: editingQuestion.sampleInput?.trim() || undefined,
         sampleOutput: editingQuestion.sampleOutput?.trim() || undefined,
+        maxPoints: parseInt(editingQuestion.maxPoints) || 10,
         order: parseInt(editingQuestion.order) || 1,
       });
       setEditingQuestion(null);
@@ -190,7 +201,7 @@ export default function AdminCodingManagementPage() {
               Coding Practice Rounds
             </h1>
             <p className="font-mono text-xs text-black/50 dark:text-white/50 mt-1">
-              Add coding problems for students to practice (no marks awarded). Evaluated automatically by Gemini AI.
+              Add coding problems for students. First attempted tier is scored. Admin reviews submissions and assigns points.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -207,21 +218,35 @@ export default function AdminCodingManagementPage() {
           </div>
         </div>
 
-        {/* Timer Configuration Card */}
+        {/* Round Configuration Card (Timer & Points) */}
         <div className="mb-8 p-5 rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-[#F8F9FA] dark:bg-[#0f0f0f]">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
               <p className="font-mono text-[9px] tracking-[0.3em] text-black/40 dark:text-white/40 uppercase mb-0.5">
-                ROUND_TIME_LIMIT
+                ROUND_SETTINGS
               </p>
               <h2 className="font-mono text-sm font-bold text-black dark:text-white uppercase tracking-wider">
-                Overall Coding Round Timer
+                Timer & Total Round Points
               </h2>
               <p className="font-mono text-[10px] text-black/40 dark:text-white/40 mt-0.5">
-                Set a countdown timer for students completing this round.
+                Configure countdown timer and maximum points allocated for this coding round.
               </p>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs uppercase tracking-wider text-black/60 dark:text-white/60">
+                  TOTAL_PTS:
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  max="1000"
+                  value={codingPointsTotal}
+                  onChange={(e) => setCodingPointsTotal(e.target.value)}
+                  className="w-20 border border-black/[0.12] dark:border-white/[0.12] rounded-lg px-2.5 py-1 font-mono text-sm text-center bg-white dark:bg-[#151515] text-black dark:text-white outline-none focus:border-black dark:focus:border-white"
+                />
+              </div>
+
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -261,7 +286,7 @@ export default function AdminCodingManagementPage() {
                 disabled={isSavingConfig}
                 className="font-mono text-[9px] uppercase tracking-wider px-3.5 py-1.5 rounded bg-black dark:bg-white text-white dark:text-black hover:bg-black/80 dark:hover:bg-white/80 transition-colors disabled:opacity-50"
               >
-                {configSaved ? "SAVED!" : isSavingConfig ? "SAVING..." : "SAVE_TIMER"}
+                {configSaved ? "SAVED!" : isSavingConfig ? "SAVING..." : "SAVE_CONFIG"}
               </button>
             </div>
           </div>
@@ -400,14 +425,30 @@ export default function AdminCodingManagementPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">
+                      MAX_POINTS
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      placeholder="10"
+                      value={editingQuestion.maxPoints}
+                      onChange={(e) =>
+                        setEditingQuestion({ ...editingQuestion, maxPoints: e.target.value })
+                      }
+                      className={fieldClass}
+                    />
+                  </div>
                   <div>
                     <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">
                       SAMPLE_INPUT (OPTIONAL)
                     </label>
                     <textarea
                       rows={3}
-                      placeholder="e.g. nums = [2,7,11,15], target = 9"
+                      placeholder='e.g. nums = [2,7,11,15], target = 9'
                       value={editingQuestion.sampleInput}
                       onChange={(e) =>
                         setEditingQuestion({ ...editingQuestion, sampleInput: e.target.value })
@@ -421,7 +462,7 @@ export default function AdminCodingManagementPage() {
                     </label>
                     <textarea
                       rows={3}
-                      placeholder="e.g. [0, 1]"
+                      placeholder='e.g. [0, 1]'
                       value={editingQuestion.sampleOutput}
                       onChange={(e) =>
                         setEditingQuestion({ ...editingQuestion, sampleOutput: e.target.value })
@@ -491,7 +532,10 @@ export default function AdminCodingManagementPage() {
                             : "bg-purple-500/10 text-purple-600 dark:text-purple-400"
                         }`}
                       >
-                        {q.difficulty}
+                      {q.difficulty}
+                      </span>
+                      <span className="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                        {q.maxPoints || 10} PTS
                       </span>
                     </div>
                     <h4 className="font-display font-bold text-base uppercase tracking-tight text-black dark:text-white">
