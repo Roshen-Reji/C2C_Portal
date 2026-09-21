@@ -1,8 +1,18 @@
 import { mutation } from "./_generated/server";
+import { auth } from "./auth";
+import { attendancePointsForDay, quizPointsForDay, dayCountsForStudent } from "./points";
+
+async function checkAdmin(ctx: any) {
+  const userId = await auth.getUserId(ctx);
+  if (!userId) throw new Error("Unauthorized");
+  const user = await ctx.db.get(userId);
+  if (user?.role !== "admin") throw new Error("Requires admin role");
+}
 
 export const allPoints = mutation({
   args: {},
   handler: async (ctx) => {
+    await checkAdmin(ctx);
     const allUsers = await ctx.db.query("users").collect();
     let fixedCount = 0;
     
@@ -65,6 +75,17 @@ export const allPoints = mutation({
       // Calculate points across all active days (unlocked, or where user has completed work)
       for (const day of allDays) {
         if (day.deleted) continue;
+
+        // A day that targets specific departments only contributes to this
+        // student's total if it targets their CURRENT department — matching
+        // getLeaderboard/getUserPointsBreakdown/getBootcampCompletionReport
+        // (the BUG 4 fix). This was missing here, which caused this repair
+        // tool to treat a stale, over-counted totalPoints as already
+        // "correct" (no-op) whenever a student had ANY activity — even just
+        // an auto-marked attendance — on a day outside their department,
+        // masking real drift instead of fixing it.
+        if (!dayCountsForStudent(day, user)) continue;
+
         const isUnlocked = unlockedDayIds.has(day._id);
         const progress = progressByDay.get(day._id);
         const submission = submissionsByDay.get(day._id);
@@ -75,10 +96,9 @@ export const allPoints = mutation({
           continue;
         }
 
-        let quizPoints = 0;
-        if (progress && progress.quizCompleted && progress.quizScore !== undefined) {
-          quizPoints = progress.quizScore;
-        }
+        const quizPoints = (progress && progress.quizCompleted && progress.quizScore !== undefined)
+          ? quizPointsForDay(day, progress.quizScore, progress.quizTotal || 0)
+          : 0;
 
         let taskPoints = 0;
         if (submission && submission.pointsAwarded) {
@@ -91,11 +111,9 @@ export const allPoints = mutation({
 
         let attendancePoints = 0;
         if (progress && progress.attendanceMarked) {
-          if (descSub && descSub.pointsAwarded !== undefined) {
-            attendancePoints = descSub.pointsAwarded;
-          } else {
-            attendancePoints = 5;
-          }
+          attendancePoints = (descSub && descSub.pointsAwarded !== undefined)
+            ? descSub.pointsAwarded
+            : attendancePointsForDay(day);
         }
 
         actualTotal += quizPoints + taskPoints + attendancePoints + codingPts;
@@ -114,6 +132,7 @@ export const allPoints = mutation({
 export const fixNegativeScores = mutation({
   args: {},
   handler: async (ctx) => {
+    await checkAdmin(ctx);
     // Fix submissions with negative awardedScore
     const allSubmissions = await ctx.db.query("submissions").collect();
     let fixedCount = 0;

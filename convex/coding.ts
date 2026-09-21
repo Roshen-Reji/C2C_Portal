@@ -20,6 +20,20 @@ async function checkReviewer(ctx: any) {
   return userId;
 }
 
+/**
+ * The student's locked coding tier. Chosen once, on the first coding round
+ * they open, and permanent from then on (admins can override it).
+ *
+ * Only this tier is scored, surfaced to staff for review and worth points.
+ * Any other tier a student opens is practice: it saves their code so they can
+ * come back to it, but never reaches the admin review queue and never awards
+ * points. This replaces the old per-day rule that inferred the scored tier
+ * from whichever difficulty happened to be submitted first on that day.
+ */
+function lockedTierOf(user: any): "beginner" | "intermediate" | "advanced" | null {
+  return user?.codingDifficulty ?? null;
+}
+
 // ----------------------------------------------------
 // ADMIN FUNCTIONS
 // ----------------------------------------------------
@@ -208,13 +222,25 @@ export const listCodingSubmissionsAdmin = query({
     const allQuestions = await ctx.db.query("codingQuestions").collect();
     const questionMap = new Map(allQuestions.map(q => [q._id, q]));
 
+    // Staff only review the student's locked tier. Practice attempts at other
+    // difficulties are saved for the student's own benefit but never enter the
+    // review queue and never award points, so surfacing them here would just
+    // invite reviewers to score work that cannot count.
+    const scoredOnly = allCodingSubs.filter((s) => {
+      const student = userMap.get(s.userId);
+      const locked = student?.codingDifficulty;
+      // Fall back to the stored isScored flag for submissions made before
+      // tiers were locked on the user record.
+      return locked ? s.difficulty === locked : s.isScored === true;
+    });
+
     // For volunteers, only show their assigned students
-    const filteredSubs = user.role === "volunteer" 
-      ? allCodingSubs.filter(s => {
+    const filteredSubs = user.role === "volunteer"
+      ? scoredOnly.filter(s => {
           const student = userMap.get(s.userId);
           return student?.assignedVolunteerId === userId;
         })
-      : allCodingSubs;
+      : scoredOnly;
 
     return filteredSubs.map(sub => {
       const student = userMap.get(sub.userId);
@@ -250,10 +276,32 @@ export const reviewCodingSubmission = mutation({
 
     const question = await ctx.db.get(submission.questionId);
     const maxPoints = question?.maxPoints || 10;
-    const clampedPoints = Math.max(0, Math.min(args.pointsAwarded, maxPoints));
+    let clampedPoints = Math.max(0, Math.min(args.pointsAwarded, maxPoints));
 
-    const oldPoints = submission.pointsAwarded || 0;
     const wasScored = submission.isScored === true;
+    const oldPoints = submission.pointsAwarded || 0;
+
+    // Enforce the day's overall coding cap, not just this question's max.
+    // Per-question clamping alone let the day total overflow once a student
+    // was reviewed across several questions.
+    const day = await ctx.db.get(submission.dayId);
+    const dayCap = day?.codingPointsTotal ?? 0;
+    if (wasScored && dayCap > 0) {
+      const sameDaySubs = await ctx.db
+        .query("codingSubmissions")
+        .withIndex("by_userId_and_dayId", (q) =>
+          q.eq("userId", submission.userId).eq("dayId", submission.dayId)
+        )
+        .collect();
+
+      const otherScoredPoints = sameDaySubs
+        .filter((s) => s._id !== submission._id && s.isScored)
+        .reduce((sum, s) => sum + (s.pointsAwarded || 0), 0);
+
+      const remaining = Math.max(0, dayCap - otherScoredPoints);
+      clampedPoints = Math.min(clampedPoints, remaining);
+    }
+
     const diff = clampedPoints - oldPoints;
 
     await ctx.db.patch(args.submissionId, {
@@ -275,53 +323,114 @@ export const reviewCodingSubmission = mutation({
   },
 });
 
-export const setScoredCodingTier = mutation({
-  args: {
-    userId: v.id("users"),
-    dayId: v.id("days"),
-    difficulty: v.string(),
-  },
-  handler: async (ctx, args) => {
-    await checkReviewer(ctx);
-    const subs = await ctx.db
-      .query("codingSubmissions")
-      .withIndex("by_userId_and_dayId", (q) =>
-        q.eq("userId", args.userId).eq("dayId", args.dayId)
-      )
-      .collect();
-
-    let oldScoredPoints = 0;
-    let newScoredPoints = 0;
-
-    for (const sub of subs) {
-      if (sub.isScored && sub.pointsAwarded) {
-        oldScoredPoints += sub.pointsAwarded;
-      }
-      const shouldBeScored = sub.difficulty === args.difficulty;
-      if (shouldBeScored && sub.pointsAwarded) {
-        newScoredPoints += sub.pointsAwarded;
-      }
-      await ctx.db.patch(sub._id, {
-        isScored: shouldBeScored,
-        status: shouldBeScored ? (sub.status || "Pending Review") : undefined,
-      });
-    }
-
-    const diff = newScoredPoints - oldScoredPoints;
-    if (diff !== 0) {
-      const user = await ctx.db.get(args.userId);
-      if (user) {
-        await ctx.db.patch(user._id, {
-          totalPoints: Math.max(0, (user.totalPoints || 0) + diff),
-        });
-      }
-    }
-  },
-});
-
 // ----------------------------------------------------
 // STUDENT FUNCTIONS
 // ----------------------------------------------------
+
+/**
+ * The current student's locked tier, or null if they have never chosen one.
+ * The coding round page uses null to decide whether to show the one-time
+ * difficulty prompt or go straight into the locked tier.
+ */
+export const getMyCodingDifficulty = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) return null;
+    const user = await ctx.db.get(userId);
+    return lockedTierOf(user);
+  },
+});
+
+/**
+ * Lock the student's coding tier. This is a one-time choice: once set it can
+ * only be changed by an admin (adminSetCodingDifficulty), so a student cannot
+ * re-pick an easier tier after seeing the questions.
+ */
+export const lockMyCodingDifficulty = mutation({
+  args: {
+    difficulty: v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")),
+  },
+  handler: async (ctx, args) => {
+    const userId = await auth.getUserId(ctx);
+    if (!userId) throw new Error("Unauthorized");
+
+    const user = await ctx.db.get(userId);
+    if (!user) throw new Error("User not found");
+
+    const existing = lockedTierOf(user);
+    if (existing) {
+      // Idempotent when re-confirming the same tier (double-click, retry);
+      // a genuine change attempt is refused so the lock means something.
+      if (existing === args.difficulty) return existing;
+      throw new Error("CODING_DIFFICULTY_ALREADY_LOCKED");
+    }
+
+    await ctx.db.patch(userId, { codingDifficulty: args.difficulty });
+    return args.difficulty;
+  },
+});
+
+/**
+ * Admin override for a student's locked tier.
+ *
+ * Changing the tier changes which submissions count, so this also re-points
+ * scoring at the new tier and reverses any points from the old one — leaving
+ * stale scored submissions behind would strand points on work that no longer
+ * counts (the same class of "dead points" bug fixed elsewhere).
+ */
+export const adminSetCodingDifficulty = mutation({
+  args: {
+    targetUserId: v.id("users"),
+    difficulty: v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")),
+  },
+  handler: async (ctx, args) => {
+    await checkAdmin(ctx);
+
+    const target = await ctx.db.get(args.targetUserId);
+    if (!target) throw new Error("User not found");
+    if (lockedTierOf(target) === args.difficulty) return args.difficulty;
+
+    const subs = await ctx.db
+      .query("codingSubmissions")
+      .withIndex("by_userId_and_dayId", (q) => q.eq("userId", args.targetUserId))
+      .collect();
+
+    let pointsDelta = 0;
+    for (const sub of subs) {
+      const shouldScore = sub.difficulty === args.difficulty;
+      if (sub.isScored && !shouldScore) {
+        // No longer the scored tier: take back whatever it awarded.
+        pointsDelta -= sub.pointsAwarded || 0;
+      } else if (!sub.isScored && shouldScore) {
+        // Now the scored tier: credit any review it already received.
+        pointsDelta += sub.pointsAwarded || 0;
+      }
+
+      if (sub.isScored !== shouldScore) {
+        await ctx.db.patch(sub._id, {
+          isScored: shouldScore,
+          // Submissions in the scored tier need a review state; practice ones
+          // are pulled out of the review queue entirely.
+          status: shouldScore ? (sub.status || "Pending Review") : undefined,
+        });
+      }
+    }
+
+    await ctx.db.patch(args.targetUserId, { codingDifficulty: args.difficulty });
+
+    if (pointsDelta !== 0) {
+      const fresh = await ctx.db.get(args.targetUserId);
+      if (fresh) {
+        await ctx.db.patch(args.targetUserId, {
+          totalPoints: Math.max(0, (fresh.totalPoints || 0) + pointsDelta),
+        });
+      }
+    }
+
+    return args.difficulty;
+  },
+});
 
 export const getCodingQuestionsForRound = query({
   args: {
@@ -355,29 +464,19 @@ export const submitCodingAnswer = mutation({
     const userId = await auth.getUserId(ctx);
     if (!userId) throw new Error("Unauthorized");
 
-    // Determine if this difficulty tier is the scored one
-    // The first tier the user submits for this day is the scored tier
-    const existingForDay = await ctx.db
-      .query("codingSubmissions")
-      .withIndex("by_userId_and_dayId", (q) =>
-        q.eq("userId", userId).eq("dayId", args.dayId)
-      )
-      .collect();
-
-    let isScored = true;
-    if (existingForDay.length > 0) {
-      // Check if they already have scored submissions for a specific difficulty
-      const scoredSubs = existingForDay.filter(s => s.isScored === true);
-      if (scoredSubs.length > 0) {
-        const scoredDifficulty = scoredSubs[0].difficulty;
-        // If attempting a different tier, this one is not scored
-        isScored = (scoredDifficulty === args.difficulty);
-      } else {
-        // No scored submissions yet — use the difficulty of the earliest submission
-        const earliest = existingForDay.sort((a, b) => a.submittedAt - b.submittedAt)[0];
-        isScored = (earliest.difficulty === args.difficulty);
-      }
+    const user = await ctx.db.get(userId);
+    const lockedTier = lockedTierOf(user);
+    if (!lockedTier) {
+      // The round page locks the tier before letting anyone code, so reaching
+      // here means the client skipped that step.
+      throw new Error("CODING_DIFFICULTY_NOT_SET");
     }
+
+    // Only the student's locked tier is scored. Everything else is practice:
+    // saved so they can revisit it, but kept out of the review queue and worth
+    // no points. Previously this was inferred per-day from whichever tier was
+    // submitted first, so the scored tier could differ day to day.
+    const isScored = args.difficulty === lockedTier;
 
     const existing = await ctx.db
       .query("codingSubmissions")

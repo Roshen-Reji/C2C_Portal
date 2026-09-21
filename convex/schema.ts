@@ -25,6 +25,11 @@ export default defineSchema({
     viewingDepartment: v.optional(v.string()),
     year: v.optional(v.string()),
     viewingYear: v.optional(v.string()),
+    // The coding difficulty tier this student locked in the first time they
+    // opened any coding round. Permanent for the student (like department):
+    // it decides which tier is scored, reviewed by staff and worth points.
+    // Other tiers stay open for practice but never score. Admin-overridable.
+    codingDifficulty: v.optional(v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced"))),
   }).index("by_email", ["email"]).index("by_participantId", ["participantId"]).index("by_assignedVolunteerId", ["assignedVolunteerId"]),
 
   weeks: defineTable({
@@ -54,6 +59,10 @@ export default defineSchema({
     taskPointsLate: v.optional(v.number()),
     feedbackEnabled: v.optional(v.boolean()),
     attendanceEnabled: v.optional(v.boolean()),
+    // Points awarded for attendance on this day. Optional for backwards
+    // compatibility: days created before this field existed fall back to the
+    // historical hardcoded default of 5 (see ATTENDANCE_POINTS_DEFAULT).
+    attendancePoints: v.optional(v.number()),
     attendanceFeedbackQuestion: v.optional(v.string()),
     starRatingEnabled: v.optional(v.boolean()),
     feedbackQuestion: v.optional(v.string()),

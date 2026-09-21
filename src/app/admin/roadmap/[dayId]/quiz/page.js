@@ -327,7 +327,17 @@ export default function QuizPage() {
   }
 
   // ── Quiz in progress ──
-  if (!quizState) return null;
+  // (Unreachable for non-staff in practice — this route sits under /admin,
+  // gated to admin/volunteer roles at the layout level, and staff always hit
+  // the answer-key view above — but kept consistent with the student-facing
+  // quiz page rather than leaving a silent blank-page fallback here too.)
+  if (!quizState) return (
+    <div className="flex items-center justify-center min-h-[50vh]">
+      <p className="font-mono text-[10px] tracking-widest text-black/25 dark:text-white/25 uppercase animate-pulse">
+        LOADING_QUIZ...
+      </p>
+    </div>
+  );
 
   const isMultiSection = !!quiz?.sections && sectionIndex !== undefined;
   const currentSection = isMultiSection ? quiz.sections[sectionIndex] : quiz;
@@ -335,8 +345,28 @@ export default function QuizPage() {
   const total = questions.length;
   const currentIndex = quizState.currentIndex;
   const current = questions[currentIndex];
-  
-  if (!current) return null;
+
+  if (!current) {
+    return (
+      <div className="max-w-2xl mx-auto py-20 text-center">
+        <p className="font-mono text-[10px] tracking-widest text-red-500/70 uppercase mb-4">
+          QUIZ_CONTENT_CHANGED
+        </p>
+        <p className="font-mono text-sm text-black/50 dark:text-white/50 mb-8 max-w-md mx-auto">
+          This quiz was updated after this attempt started, so the saved state no longer matches its questions.
+        </p>
+        <Link
+          href={`/dashboard/days/${dayId}`}
+          className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider px-6 py-3 rounded-lg bg-black dark:bg-white text-white dark:text-black hover:bg-black/80 dark:hover:bg-white/80 transition-colors"
+        >
+          <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+            <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+          BACK_TO_LESSON
+        </Link>
+      </div>
+    );
+  }
 
   const isLast = currentIndex === total - 1;
   const progressPct = ((currentIndex) / total) * 100;

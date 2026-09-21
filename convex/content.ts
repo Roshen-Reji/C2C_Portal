@@ -2,6 +2,7 @@ import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
 import { auth } from "./auth";
+import { attendancePointsForDay, quizPointsForDay } from "./points";
 
 // Middleware to check admin status
 async function checkAdmin(ctx: any) {
@@ -235,6 +236,7 @@ export const updateDay = mutation({
     taskPointsLate: v.optional(v.number()),
     feedbackEnabled: v.optional(v.boolean()),
     attendanceEnabled: v.optional(v.boolean()),
+    attendancePoints: v.optional(v.number()),
     attendanceFeedbackQuestion: v.optional(v.string()),
     starRatingEnabled: v.optional(v.boolean()),
     feedbackQuestion: v.optional(v.string()),
@@ -468,29 +470,27 @@ export const saveQuizResult = mutation({
     const day = await ctx.db.get(args.dayId);
     if (!day) throw new Error("DAY_NOT_FOUND");
 
-    const shouldMarkAttendance = day.attendanceEnabled === true && (!existing || !existing.attendanceMarked);
-    const attendancePts = shouldMarkAttendance ? 5 : 0;
+    const currentUser = await ctx.db.get(userId);
+    // A day targeting other departments/years is practice only: no points and
+    // no attendance. Marking attendance while skipping the award (as this did)
+    // left the student with attendance recorded but nothing earned.
+    const isBrowsingDept = day.targetDepartments && day.targetDepartments.length > 0 && currentUser?.department && !day.targetDepartments.includes(currentUser.department);
+    const isBrowsingYear = day.targetYears && day.targetYears.length > 0 && currentUser?.year && !day.targetYears.includes(currentUser.year);
+    const isBrowsing = isBrowsingDept || isBrowsingYear;
 
-    // Only award points the FIRST time they complete the quiz
-    if (!existing || !existing.quizCompleted) {
-      const user = await ctx.db.get(userId);
-      const isBrowsingDept = day.targetDepartments && day.targetDepartments.length > 0 && user?.department && !day.targetDepartments.includes(user.department);
-      const isBrowsingYear = day.targetYears && day.targetYears.length > 0 && user?.year && !day.targetYears.includes(user.year);
-      const isBrowsing = isBrowsingDept || isBrowsingYear;
-      if (user && !isBrowsing) {
-        // Calculate points proportionally if day has quizPointsOnTime
-        let quizPointsEarned = args.score;
-        const isLate = day.deadlineAt && Date.now() > day.deadlineAt;
-        const maxPoints = (isLate && day.quizPointsLate !== undefined) 
-          ? day.quizPointsLate 
-          : day.quizPointsOnTime;
-          
-        if (maxPoints !== undefined && maxPoints > 0 && args.total > 0) {
-          quizPointsEarned = Math.round((args.score / args.total) * maxPoints);
-        }
+    const shouldMarkAttendance = day.attendanceEnabled === true && !isBrowsing && (!existing || !existing.attendanceMarked);
+    const attendancePts = shouldMarkAttendance ? attendancePointsForDay(day) : 0;
 
-        const pointsToAdd = quizPointsEarned + attendancePts;
-        await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + pointsToAdd });
+    // Only award quiz points the FIRST time they complete the quiz; attendance
+    // is guarded separately by its own flag above.
+    if (currentUser && !isBrowsing) {
+      const quizPointsEarned = (!existing || !existing.quizCompleted)
+        ? quizPointsForDay(day, args.score, args.total)
+        : 0;
+
+      const pointsToAdd = quizPointsEarned + attendancePts;
+      if (pointsToAdd !== 0) {
+        await ctx.db.patch(userId, { totalPoints: (currentUser.totalPoints || 0) + pointsToAdd });
       }
     }
 
@@ -547,6 +547,25 @@ export const startOrResumeQuiz = mutation({
     // Enforce lock deadline for students
     if (!isStaff && day.lateDeadlineAt && Date.now() > day.lateDeadlineAt) {
       throw new Error("Quiz is locked. The late deadline has passed.");
+    }
+
+    // Validate the requested section actually has questions before creating
+    // any state for it — otherwise a student could start (and the frontend
+    // would render blank for) a section an admin added but never populated
+    // with questions. The frontend already filters these out of the day
+    // view, but this guards the mutation itself against any other path
+    // reaching it (a stale link, a race with an admin edit, etc).
+    const quiz = await ctx.db
+      .query("quizzes")
+      .withIndex("by_dayId", (q) => q.eq("dayId", args.dayId))
+      .first();
+    if (quiz) {
+      const targetQuestions = quiz.sections && args.sectionIndex !== undefined
+        ? quiz.sections[args.sectionIndex]?.questions
+        : quiz.questions;
+      if (!targetQuestions || targetQuestions.length === 0) {
+        throw new Error("QUIZ_SECTION_EMPTY");
+      }
     }
 
     let existing = await ctx.db
@@ -699,30 +718,37 @@ export const submitQuizAnswer = mutation({
       }
       
       const newQuizScore = (existing.quizScore || 0) + newScore;
-      
-      // Auto-mark attendance if the day has attendance enabled and ANY one quiz is done
-      const shouldMarkAttendance = day?.attendanceEnabled === true;
-      const attendanceToAdd = (shouldMarkAttendance && !existing.attendanceMarked) ? 5 : 0;
 
-      // Award points logic ONLY when fully completed and not already completed
+      // A day restricted to other departments/years is "browsing" — the
+      // student may take it for practice but earns nothing from it, and it
+      // must NOT mark attendance either. Marking attendance while skipping
+      // the award left students with attendance recorded but zero points,
+      // and permanently suppressed the award on any later legitimate attempt
+      // (attendanceToAdd is only non-zero the first time).
       const isBrowsingDept = day?.targetDepartments && day.targetDepartments.length > 0 && user?.department && !day.targetDepartments.includes(user.department);
       const isBrowsingYear = day?.targetYears && day.targetYears.length > 0 && user?.year && !day.targetYears.includes(user.year);
       const isBrowsing = isBrowsingDept || isBrowsingYear;
-      if (!existing.quizCompleted && isFullyCompleted && user && !isBrowsing) {
+
+      // Auto-mark attendance if the day has attendance enabled and ANY one quiz is done
+      const shouldMarkAttendance = day?.attendanceEnabled === true && !isBrowsing;
+      const attendanceToAdd = (shouldMarkAttendance && !existing.attendanceMarked)
+        ? attendancePointsForDay(day)
+        : 0;
+
+      // Award points logic ONLY when fully completed and not already completed
+      if (isFullyCompleted && user && !isBrowsing) {
         const quizTotalQuestions = (existing.quizTotal || 0) + questionsList.length;
-        let quizPointsEarned = newQuizScore;
-        
-        // Calculate proportional points if defined in day
-        const isLate = day?.deadlineAt && Date.now() > day.deadlineAt;
-        const maxPoints = (isLate && day?.quizPointsLate !== undefined) 
-          ? day.quizPointsLate 
-          : day?.quizPointsOnTime;
-          
-        if (maxPoints !== undefined && maxPoints > 0 && quizTotalQuestions > 0) {
-          quizPointsEarned = Math.round((newQuizScore / quizTotalQuestions) * maxPoints);
+        // Quiz points are only awarded once — on the transition into the
+        // completed state. Attendance is tracked by its own flag, so it can
+        // still be granted here even if the quiz itself was already scored.
+        const quizPointsEarned = existing.quizCompleted
+          ? 0
+          : quizPointsForDay(day, newQuizScore, quizTotalQuestions);
+
+        const pointsToAdd = quizPointsEarned + attendanceToAdd;
+        if (pointsToAdd !== 0) {
+          await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + pointsToAdd });
         }
-        
-        await ctx.db.patch(userId, { totalPoints: (user.totalPoints || 0) + quizPointsEarned + attendanceToAdd });
       }
 
       await ctx.db.patch(existing._id, {
@@ -885,16 +911,24 @@ export const markAttendance = mutation({
       .first();
 
     const wasMarked = existing ? existing.attendanceMarked : false;
+    const attendanceDay = await ctx.db.get(args.dayId);
+    // Award/deduct the day's configured attendance value, not a hardcoded 5,
+    // so toggling attendance off always removes exactly what was granted.
+    const attendanceValue = attendanceDay
+      ? (attendanceDay.attendancePoints !== undefined
+          ? Math.max(0, attendanceDay.attendancePoints)
+          : 5)
+      : 5;
 
     if (args.marked && !wasMarked) {
       const user = await ctx.db.get(args.userId);
       if (user) {
-        await ctx.db.patch(user._id, { totalPoints: (user.totalPoints || 0) + 5 });
+        await ctx.db.patch(user._id, { totalPoints: (user.totalPoints || 0) + attendanceValue });
       }
     } else if (!args.marked && wasMarked) {
       const user = await ctx.db.get(args.userId);
       if (user) {
-        await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - 5) });
+        await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - attendanceValue) });
       }
     }
 
@@ -928,6 +962,11 @@ export const markBulkAttendance = mutation({
       throw new Error("REQUIRES_STAFF_ROLE");
     }
 
+    const bulkDay = await ctx.db.get(args.dayId);
+    const bulkAttendanceValue = bulkDay
+      ? (bulkDay.attendancePoints !== undefined ? Math.max(0, bulkDay.attendancePoints) : 5)
+      : 5;
+
     for (const uid of args.userIds) {
       // Volunteers can only mark attendance for their assigned students
       if (actingUser.role === "volunteer") {
@@ -947,7 +986,7 @@ export const markBulkAttendance = mutation({
       if (!wasMarked) {
         const user = await ctx.db.get(uid);
         if (user) {
-          await ctx.db.patch(user._id, { totalPoints: (user.totalPoints || 0) + 5 });
+          await ctx.db.patch(user._id, { totalPoints: (user.totalPoints || 0) + bulkAttendanceValue });
         }
       }
 
@@ -1084,25 +1123,29 @@ export const resetAllQuizAttempts = mutation({
     const day = await ctx.db.get(args.dayId);
     if (!day) return;
 
+    // Attendance on a quiz-only day is auto-granted by completing the quiz,
+    // so resetting the attempt must also revoke it. Leaving attendanceMarked
+    // set stranded "dead points": the student kept the attendance award for an
+    // attempt that no longer exists, and because the award is guarded by that
+    // same flag, re-taking the quiz never re-granted it either.
+    const revokesAttendance = day.attendanceEnabled === true && !day.taskDescription;
+    const attendanceValue = attendancePointsForDay(day);
+
     for (const p of completions) {
+      const user = await ctx.db.get(p.userId);
+
+      let pointsToRemove = 0;
       if (p.quizScore && p.quizScore > 0) {
-        const user = await ctx.db.get(p.userId);
-        if (user) {
-          let quizPointsEarned = p.quizScore;
-          
-          const isLate = day.deadlineAt && Date.now() > day.deadlineAt;
-          const maxPoints = (isLate && day.quizPointsLate !== undefined) 
-            ? day.quizPointsLate 
-            : day.quizPointsOnTime;
-            
-          if (maxPoints !== undefined && maxPoints > 0 && p.quizTotal && p.quizTotal > 0) {
-            quizPointsEarned = Math.round((p.quizScore / p.quizTotal) * maxPoints);
-          }
-          
-          await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - quizPointsEarned) });
-        }
+        pointsToRemove += quizPointsForDay(day, p.quizScore, p.quizTotal || 0);
       }
-      
+      if (revokesAttendance && p.attendanceMarked) {
+        pointsToRemove += attendanceValue;
+      }
+
+      if (user && pointsToRemove > 0) {
+        await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - pointsToRemove) });
+      }
+
       await ctx.db.patch(p._id, {
         quizCompleted: false,
         quizScore: undefined,
@@ -1110,6 +1153,7 @@ export const resetAllQuizAttempts = mutation({
         quizAnswers: undefined,
         quizState: undefined,
         completedSections: [],
+        ...(revokesAttendance ? { attendanceMarked: false } : {}),
       });
       const attempt = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", p._id)).first();
       if (attempt) {
@@ -1139,23 +1183,29 @@ export const resetSingleQuizAttempt = mutation({
       throw new Error("You can only reset quizzes for your assigned students");
     }
 
-    if (progress.quizScore && progress.quizScore > 0) {
+    const day = await ctx.db.get(progress.dayId);
+
+    // Attendance on a quiz-only day is auto-granted by completing the quiz, so
+    // resetting the attempt must revoke it too. Leaving attendanceMarked set
+    // stranded "dead points": the student kept the attendance award for an
+    // attempt that no longer exists, and since the award is guarded by that
+    // same flag, re-taking the quiz never re-granted it either.
+    const revokesAttendance = day?.attendanceEnabled === true && !day?.taskDescription;
+    const attendanceValue = attendancePointsForDay(day);
+
+    if (day) {
       const user = await ctx.db.get(progress.userId);
-      const day = await ctx.db.get(progress.dayId);
-      if (user && day) {
-        let quizPointsEarned = progress.quizScore;
-        
-        // Match proportional calculation
-        const isLate = day.deadlineAt && Date.now() > day.deadlineAt;
-        const maxPoints = (isLate && day.quizPointsLate !== undefined) 
-          ? day.quizPointsLate 
-          : day.quizPointsOnTime;
-          
-        if (maxPoints !== undefined && maxPoints > 0 && progress.quizTotal && progress.quizTotal > 0) {
-          quizPointsEarned = Math.round((progress.quizScore / progress.quizTotal) * maxPoints);
-        }
-        
-        await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - quizPointsEarned) });
+
+      let pointsToRemove = 0;
+      if (progress.quizScore && progress.quizScore > 0) {
+        pointsToRemove += quizPointsForDay(day, progress.quizScore, progress.quizTotal || 0);
+      }
+      if (revokesAttendance && progress.attendanceMarked) {
+        pointsToRemove += attendanceValue;
+      }
+
+      if (user && pointsToRemove > 0) {
+        await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - pointsToRemove) });
       }
     }
 
@@ -1172,6 +1222,7 @@ export const resetSingleQuizAttempt = mutation({
         quizAnswers: undefined,
         quizState: undefined,
         completedSections: [],
+        ...(revokesAttendance ? { attendanceMarked: false } : {}),
       });
 
       const attempt = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", dup._id)).first();
