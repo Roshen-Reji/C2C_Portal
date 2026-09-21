@@ -89,6 +89,7 @@ export default function StudentCodingPage() {
   const [tabSwitchWarning, setTabSwitchWarning] = useState(false);
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [antiCheatToast, setAntiCheatToast] = useState("");
+  const isSubmittingRef = useRef(false);
 
   // AI Evaluation state
   const [isEvaluating, setIsEvaluating] = useState(false);
@@ -110,12 +111,16 @@ export default function StudentCodingPage() {
       : (activeQuestion ? STARTER_TEMPLATES[currentLang] || "" : "");
 
   const handleFinishRound = async (isTimeUp = false) => {
+    // Mark submission in progress so the anti-cheat listeners ignore
+    // the blur/visibility events caused by confirm() and the async flow.
+    isSubmittingRef.current = true;
     if (
       !isTimeUp &&
       !confirm(
         "Are you ready to submit your solutions and receive AI evaluation? Coding carry NO marks."
       )
     ) {
+      isSubmittingRef.current = false;
       return;
     }
 
@@ -236,13 +241,14 @@ export default function StudentCodingPage() {
     if (stage !== "CODING") return;
 
     const handleVisibilityChange = () => {
-      if (document.hidden) {
+      if (document.hidden && !isSubmittingRef.current) {
         setTabSwitchCount((prev) => prev + 1);
         setTabSwitchWarning(true);
       }
     };
 
     const handleWindowBlur = () => {
+      if (isSubmittingRef.current) return;
       setTabSwitchCount((prev) => prev + 1);
       setTabSwitchWarning(true);
     };
