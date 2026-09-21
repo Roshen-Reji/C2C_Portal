@@ -1,4 +1,4 @@
-# C2C BOOTCAMP
+#C2C BOOTCAMP
 
 Welcome to **C2C**, a comprehensive, tactical learning platform configured to launch minds into software engineering and data analytics logic. Built for data processing, logical problem solving, and analytical visualization, C2C merges clean,  modern aesthetic with a high-performance modern web stack.
 
