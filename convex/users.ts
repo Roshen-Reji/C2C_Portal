@@ -1,6 +1,7 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { auth } from "./auth";
+import { attendancePointsForDay, quizPointsForDay, dayCountsForStudent } from "./points";
 
 export const current = query({
   args: {},
@@ -217,10 +218,14 @@ export const getLeaderboard = query({
         // after switching, while leaving the underlying progress/submission rows (and
         // the incrementally-tracked student.totalPoints) untouched for backwards
         // compatibility — see BUG 4 in fix.md.
-        const isDeptRestricted = day.targetDepartments && day.targetDepartments.length > 0;
-        const countsForLeaderboard = !isDeptRestricted ||
-          (student.department && day.targetDepartments!.includes(student.department));
-        if (!countsForLeaderboard) {
+        // If the student has no department set, don't exclude department-restricted
+        // days — only exclude a day when the student HAS a department and it does
+        // not match, otherwise students with no department would lose credit for
+        // every department-targeted day they completed.
+        // Also filters by targetYears, matching every other points view —
+        // this previously checked department only, so a student could score
+        // from a day aimed at a different year of their own department.
+        if (!dayCountsForStudent(day, student)) {
           continue;
         }
 
@@ -234,10 +239,9 @@ export const getLeaderboard = query({
           continue;
         }
 
-        let quizPoints = 0;
-        if (progress && progress.quizCompleted && progress.quizScore !== undefined) {
-          quizPoints = progress.quizScore;
-        }
+        const quizPoints = (progress && progress.quizCompleted && progress.quizScore !== undefined)
+          ? quizPointsForDay(day, progress.quizScore, progress.quizTotal || 0)
+          : 0;
 
         let taskPoints = 0;
         if (submission) {
@@ -255,18 +259,29 @@ export const getLeaderboard = query({
 
         let attendancePoints = 0;
         if (progress && progress.attendanceMarked) {
-          if (descSub && descSub.pointsAwarded !== undefined) {
-            attendancePoints = descSub.pointsAwarded;
-          } else {
-            attendancePoints = 5;
-          }
+          attendancePoints = (descSub && descSub.pointsAwarded !== undefined)
+            ? descSub.pointsAwarded
+            : attendancePointsForDay(day);
         }
 
         actualTotal += quizPoints + taskPoints + attendancePoints + codingPts;
       }
 
+      // Only return fields the leaderboard actually needs to display — this
+      // query has no auth/role check (any logged-in student can see the
+      // leaderboard), so spreading the full student document here leaked
+      // every student's email, participantId, and assignedVolunteerId to
+      // every other student. Use participantId (already public/visible in
+      // the app) rather than a raw email for the no-name fallback so a
+      // student who never set a display name doesn't have their email shown
+      // to classmates.
       return {
-        ...student,
+        _id: student._id,
+        name: student.name || student.participantId || "Participant",
+        participantId: student.participantId,
+        image: student.image,
+        department: student.department,
+        year: student.year,
         totalPoints: actualTotal,
         firstSubmissionTime
       };
@@ -352,7 +367,12 @@ export const getRecentActivity = query({
   handler: async (ctx) => {
     const userId = await auth.getUserId(ctx);
     if (!userId) return [];
-    
+
+    // Only surface activity on days that belong to this student's own
+    // department/year (plus department-agnostic days) — the participant
+    // portal should never expose other departments' content.
+    const viewer = await ctx.db.get(userId);
+
     // Fetch user's submissions
     const submissions = await ctx.db
       .query("submissions")
@@ -365,6 +385,7 @@ export const getRecentActivity = query({
     for (const sub of submissions) {
       if (!sub.submittedAt) continue;
       const day = await ctx.db.get(sub.dayId);
+      if (day && !dayCountsForStudent(day, viewer)) continue;
       activities.push({
         _id: `sub_${sub._id}`,
         type: "submission",
@@ -379,10 +400,11 @@ export const getRecentActivity = query({
       .withIndex("by_userId", (q) => q.eq("userId", userId))
       .order("desc")
       .take(15);
-      
+
     for (const prog of progressDocs) {
       if (prog.quizCompleted) {
         const day = await ctx.db.get(prog.dayId);
+        if (day && !dayCountsForStudent(day, viewer)) continue;
         activities.push({
           _id: `quiz_${prog._id}`,
           type: "quiz",
@@ -427,17 +449,26 @@ export const getDashboardStats = query({
         .map((q) => q.dayId)
     );
 
-    const requirements = pastDeadlineDays.map(d => ({
-      dayId: d._id,
-      hasTask: !!d.taskDescription,
-      hasQuiz: daysWithQuiz.has(d._id)
-    }));
-
     const submissions = await ctx.db.query("submissions").collect();
     const progressDocs = await ctx.db.query("userProgress").collect();
 
+    // A day only counts toward a student's "active" requirement if it actually
+    // targets that student's department/year — otherwise every student would be
+    // required to also complete every other department's content to be "active",
+    // which is never satisfiable once more than one department exists. A student
+    // with no department/year set is not filtered on that axis (see the
+    // department-scoping fix applied to getLeaderboard/getUserPointsBreakdown/
+    // getBootcampCompletionReport for the same reasoning).
     let activeStudents = 0;
     for (const student of students) {
+      const requirements = pastDeadlineDays
+        .filter((d) => dayCountsForStudent(d, student))
+        .map(d => ({
+          dayId: d._id,
+          hasTask: !!d.taskDescription,
+          hasQuiz: daysWithQuiz.has(d._id)
+        }));
+
       let isFullyActive = true;
       for (const req of requirements) {
         if (req.hasTask) {
@@ -542,17 +573,30 @@ export const getVolunteersOverview = query({
 
     const allUsers = await ctx.db.query("users").collect();
     const volunteers = allUsers.filter(u => u.role === "volunteer");
-    
+
     const submissions = await ctx.db.query("submissions").collect();
-    
+    // Coding submissions are tracked in a separate table with their own status
+    // field — the admin Coding page counts a submission as pending when
+    // `!status || status === "Pending Review"` (see coding-submissions/page.js),
+    // so mirror that here. Without this, a volunteer's pending count only ever
+    // reflected task submissions and always showed 0 whenever pending work was
+    // exclusively coding reviews.
+    const codingSubmissions = await ctx.db.query("codingSubmissions").collect();
+
     return volunteers.map(vol => {
       const assignedStudents = allUsers.filter(u => u.assignedVolunteerId === vol._id);
       const studentIds = new Set(assignedStudents.map(s => s._id));
-      
+
       const volunteerSubmissions = submissions.filter(s => studentIds.has(s.userId));
-      const pendingReviews = volunteerSubmissions.filter(s => s.status === "Pending Review").length;
-      
-      const reviewsCompleted = submissions.filter(s => s.reviewedBy === vol._id).length;
+      const pendingTaskReviews = volunteerSubmissions.filter(s => s.status === "Pending Review").length;
+
+      const volunteerCodingSubmissions = codingSubmissions.filter(s => studentIds.has(s.userId));
+      const pendingCodingReviews = volunteerCodingSubmissions.filter(s => !s.status || s.status === "Pending Review").length;
+
+      const pendingReviews = pendingTaskReviews + pendingCodingReviews;
+
+      const reviewsCompleted = submissions.filter(s => s.reviewedBy === vol._id).length
+        + codingSubmissions.filter(s => s.reviewedBy === vol._id).length;
       return {
         ...vol,
         assignedStudentCount: assignedStudents.length,
@@ -670,7 +714,13 @@ export const getUserPointsBreakdown = query({
 
     let totalCalculatedPoints = 0;
 
-    const breakdown = unlockedDays.map(({ day, week }) => {
+    // Only include days that actually target this student's department/year,
+    // matching getLeaderboard exactly, so the profile drawer's "TOTAL EARNED"
+    // and its heatmap always agree with the leaderboard instead of counting
+    // other departments' content the student was only ever browsing.
+    const deptFilteredDays = unlockedDays.filter(({ day }) => dayCountsForStudent(day, targetUser));
+
+    const breakdown = deptFilteredDays.map(({ day, week }) => {
       const progress = progressByDay.get(day._id);
       const submission = submissionsByDay.get(day._id);
       const descSub = descSubmissionsByDay.get(day._id);
@@ -678,7 +728,7 @@ export const getUserPointsBreakdown = query({
       let quizPoints = 0;
       let quizCompletedAt = null;
       if (progress && progress.quizCompleted && progress.quizScore !== undefined) {
-        quizPoints = progress.quizScore;
+        quizPoints = quizPointsForDay(day, progress.quizScore, progress.quizTotal || 0);
         quizCompletedAt = progress._creationTime;
       }
 
@@ -695,11 +745,9 @@ export const getUserPointsBreakdown = query({
 
       let attendancePoints = 0;
       if (progress && progress.attendanceMarked) {
-        if (descSub && descSub.pointsAwarded !== undefined) {
-          attendancePoints = descSub.pointsAwarded;
-        } else {
-          attendancePoints = 5;
-        }
+        attendancePoints = (descSub && descSub.pointsAwarded !== undefined)
+          ? descSub.pointsAwarded
+          : attendancePointsForDay(day);
       }
 
       const codingPts = codingPointsByDay.get(day._id) || 0;
@@ -714,7 +762,11 @@ export const getUserPointsBreakdown = query({
         weekTitle: week.title,
         weekOrder: week.order,
         quizPoints,
-        maxQuizPoints: day.quizPointsOnTime || 0,
+        // An unset cap means 1 point per question, so the per-day maximum is
+        // the number of questions the student was served (quizTotal).
+        maxQuizPoints: day.quizPointsOnTime !== undefined
+          ? day.quizPointsOnTime
+          : (progress?.quizTotal || 0),
         quizCompletedAt,
         taskPoints,
         maxTaskPoints: (submission && submission.isLate ? day.taskPointsLate : day.taskPointsOnTime) || 0,
@@ -730,12 +782,17 @@ export const getUserPointsBreakdown = query({
     // this student's department/year (mirrors convex/content.ts getDays filtering),
     // not every active day with attendanceEnabled across all departments/years —
     // otherwise this disagrees with the admin Completion page's per-student totals.
+    // If the student has no department/year set, don't filter by that axis at all —
+    // treat every department/year-targeted day as applying to them (matches
+    // pre-existing behavior for such students; without this, students with no
+    // department set would have every department-targeted day excluded,
+    // collapsing their denominator to 0).
     const attendanceRequiredDays = activeDays.filter((d) => {
       if (!d.attendanceEnabled) return false;
       const depOk = !d.targetDepartments || d.targetDepartments.length === 0 ||
-        (targetUser.department && d.targetDepartments.includes(targetUser.department));
+        !targetUser.department || d.targetDepartments.includes(targetUser.department);
       const yearOk = !d.targetYears || d.targetYears.length === 0 ||
-        (targetUser.year && d.targetYears.includes(targetUser.year));
+        !targetUser.year || d.targetYears.includes(targetUser.year);
       return depOk && yearOk;
     });
 
@@ -839,6 +896,15 @@ export const getBootcampCompletionReport = query({
         .map((q) => q.dayId)
     );
 
+    // Question count per day, needed for the maximum when a day sets no quiz
+    // points cap (in that case the quiz is worth 1 point per question).
+    const quizQuestionCount = new Map<string, number>();
+    for (const q of quizzes) {
+      const sectionCount = (q.sections || []).reduce((sum: number, s: any) => sum + ((s.questions || []).length), 0);
+      const flatCount = (q.questions || []).length;
+      quizQuestionCount.set(q.dayId, sectionCount + flatCount);
+    }
+
     const taskDays = activeDays.filter((d) => !!d.taskDescription);
     const quizDays = activeDays.filter((d) => daysWithQuiz.has(d._id));
     // Attendance-eligible days are only the ones that actually award the flat
@@ -846,24 +912,10 @@ export const getBootcampCompletionReport = query({
     // which only set attendanceMarked when the day has attendance enabled.
     const attendanceDaysList = activeDays.filter((d) => d.attendanceEnabled === true);
 
-    // Days a given student can ever earn points/attendance on: department/year
-    // targeted content only counts for students it actually targets — mirrors the
-    // filtering in convex/content.ts getDays and the leaderboard calc in getLeaderboard,
-    // so "total possible points/days" line up with what a student could realistically earn.
-    const dayAppliesToStudent = (day: any, student: any) => {
-      const depOk = !day.targetDepartments || day.targetDepartments.length === 0 ||
-        (student.department && day.targetDepartments.includes(student.department));
-      const yearOk = !day.targetYears || day.targetYears.length === 0 ||
-        (student.year && day.targetYears.includes(student.year));
-      return depOk && yearOk;
-    };
-
-    // Maximum possible points for a day: task + quiz + attendance (flat 5, or
-    // descriptive-answer points if the day uses a descriptive submission instead
-    // of a link task — reviewDescriptiveSubmission awards points instead of the
-    // flat 5) + coding points. This must mirror every source that can increment
-    // student.totalPoints (submitTask, quiz completion, reviewDescriptiveSubmission,
-    // coding review) or the numerator/denominator will disagree — see FINDING 1.
+    // Maximum possible points for a day: task + quiz + attendance + coding.
+    // This must mirror every source that can increment student.totalPoints
+    // (submitTask, quiz completion, reviewDescriptiveSubmission, coding
+    // review) or the numerator/denominator will disagree — see FINDING 1.
     // Coding uses day.codingPointsTotal (not a sum over codingQuestions) because a
     // student is only ever scored on ONE difficulty tier per day (see coding.ts
     // submitCodingAnswer), and every tier's questions are capped at codingPointsTotal
@@ -871,14 +923,64 @@ export const getBootcampCompletionReport = query({
     const maxPointsForDay = (d: any) => {
       let max = 0;
       if (d.taskDescription) max += d.taskPointsOnTime || 0;
-      if (daysWithQuiz.has(d._id)) max += d.quizPointsOnTime || 0;
-      if (d.attendanceEnabled === true) max += 5;
+      if (daysWithQuiz.has(d._id)) {
+        // Mirrors quizPointsForDay: an unset cap means 1 point per question,
+        // so the denominator must use the question count rather than 0.
+        max += d.quizPointsOnTime !== undefined
+          ? d.quizPointsOnTime
+          : (quizQuestionCount.get(d._id) || 0);
+      }
+      max += attendancePointsForDay(d);
       max += d.codingPointsTotal || 0;
       return max;
     };
 
     const submissions = await ctx.db.query("submissions").collect();
     const progressDocs = await ctx.db.query("userProgress").collect();
+    const descSubmissions = await ctx.db.query("descriptiveSubmissions").collect();
+    const codingSubmissions = await ctx.db.query("codingSubmissions").collect();
+
+    // Same department-only filter and scoring rules as getLeaderboard's
+    // actualTotal (BUG 4 fix) — kept in sync deliberately so the "Department
+    // Score" shown here always matches what the leaderboard ranks on. This is
+    // DIFFERENT from totalPoints (below): totalPoints is the raw, all-time,
+    // all-department total; departmentScore only counts days that target the
+    // student's current department, so switching departments to "farm" points
+    // in a department you're not enrolled in doesn't inflate it.
+    const computeDepartmentScore = (student: any) => {
+      let total = 0;
+      for (const day of activeDays) {
+        if (!dayCountsForStudent(day, student)) continue;
+
+        const progress = progressDocs.find((p) => p.userId === student._id && p.dayId === day._id);
+        const submission = submissions.find((s) => s.userId === student._id && s.dayId === day._id);
+        const descSub = descSubmissions.find((s) => s.userId === student._id && s.dayId === day._id);
+        const codingPts = codingSubmissions
+          .filter((s) => s.userId === student._id && s.dayId === day._id && s.isScored && (s.pointsAwarded || 0) > 0)
+          .reduce((sum, s) => sum + (s.pointsAwarded || 0), 0);
+
+        const quizPoints = (progress && progress.quizCompleted && progress.quizScore !== undefined)
+          ? quizPointsForDay(day, progress.quizScore, progress.quizTotal || 0)
+          : 0;
+
+        let taskPoints = 0;
+        if (submission && submission.pointsAwarded) {
+          taskPoints = submission.awardedScore !== undefined
+            ? Math.max(0, submission.awardedScore)
+            : (submission.isLate ? (day.taskPointsLate || 0) : (day.taskPointsOnTime || 0));
+        }
+
+        let attendancePoints = 0;
+        if (progress && progress.attendanceMarked) {
+          attendancePoints = descSub && descSub.pointsAwarded !== undefined
+            ? descSub.pointsAwarded
+            : attendancePointsForDay(day);
+        }
+
+        total += quizPoints + taskPoints + attendancePoints + codingPts;
+      }
+      return total;
+    };
 
     const report = students.map((student) => {
       const studentSubs = submissions.filter((s) => s.userId === student._id);
@@ -887,7 +989,7 @@ export const getBootcampCompletionReport = query({
       // Per-student denominators: only count days whose department/year targeting
       // actually applies to this student (FINDING 2) — otherwise "total days"/
       // "total possible points" mixes in content meant for other departments/years.
-      const studentDays = activeDays.filter((d) => dayAppliesToStudent(d, student));
+      const studentDays = activeDays.filter((d) => dayCountsForStudent(d, student));
       const studentTaskDays = studentDays.filter((d) => !!d.taskDescription);
       const studentQuizDays = studentDays.filter((d) => daysWithQuiz.has(d._id));
       const studentAttendanceDays = studentDays.filter((d) => d.attendanceEnabled === true);
@@ -932,12 +1034,16 @@ export const getBootcampCompletionReport = query({
 
       return {
         userId: student._id,
-        name: student.name || "Unknown Student",
+        name: student.name || student.email || "Unknown Student",
         email: student.email || "N/A",
         participantId: student.participantId || "N/A",
         department: student.department || "—",
         year: student.year || "—",
         totalPoints: student.totalPoints || 0,
+        // Department-filtered score matching the leaderboard's ranking total —
+        // see computeDepartmentScore above. Shown alongside totalPoints so it's
+        // clear why the two numbers can legitimately differ.
+        departmentScore: computeDepartmentScore(student),
         assignedVolunteerId: student.assignedVolunteerId,
         assignedVolunteerName: student.assignedVolunteerId
           ? (volunteerMap.get(student.assignedVolunteerId) || "Unknown")
@@ -998,21 +1104,30 @@ export const updateQuizScore = mutation({
       if (args.newScore < 0) {
         throw new Error("Score cannot be negative.");
       }
-      
+
       const maxScore = progress.quizTotal || 0;
       if (maxScore > 0 && args.newScore > maxScore) {
         throw new Error(`Score cannot exceed the maximum points (${maxScore}).`);
       }
 
-      // Calculate delta and update user totalPoints
+      // newScore/oldScore are raw "questions correct" counts (bounded by
+      // quizTotal, the question count — see the frontend's maxScore), not
+      // points. Convert both to actual points the same way submitQuizAnswer
+      // does (scaled by the day's quizPointsOnTime) before adjusting
+      // totalPoints — adding the raw delta directly double-counted or
+      // under-counted points on any day that scales them, including a day
+      // deliberately configured to award 0 points.
+      const day = await ctx.db.get(args.dayId);
+      const toPoints = (rawScore: number) => quizPointsForDay(day, rawScore, maxScore);
+
       const oldScore = progress.quizScore || 0;
-      const delta = args.newScore - oldScore;
-      
+      const delta = toPoints(args.newScore) - toPoints(oldScore);
+
       if (delta !== 0) {
         const user = await ctx.db.get(args.targetUserId);
         if (user) {
-          await ctx.db.patch(user._id, { 
-            totalPoints: Math.max(0, (user.totalPoints || 0) + delta) 
+          await ctx.db.patch(user._id, {
+            totalPoints: Math.max(0, (user.totalPoints || 0) + delta)
           });
         }
       }

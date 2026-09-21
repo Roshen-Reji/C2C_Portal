@@ -45,18 +45,32 @@ export default function StudentCodingPage() {
   const existingSubmissions = useQuery(api.coding.getMyCodingSubmissions, { dayId });
   const existingFeedback = useQuery(api.coding.getMyCodingFeedback, { dayId });
 
+  // The tier this student locked the first time they opened any coding round.
+  // undefined = still loading, null = never chosen (show the one-time prompt).
+  const lockedDifficulty = useQuery(api.coding.getMyCodingDifficulty);
+
   const submitAnswerMutation = useMutation(api.coding.submitCodingAnswer);
+  const lockDifficultyMutation = useMutation(api.coding.lockMyCodingDifficulty);
   const evaluateRoundAction = useAction(api.geminiEval.evaluateRound);
 
   // Stages: "PICK_DIFFICULTY" | "CODING" | "EVALUATING" | "FEEDBACK"
   const [stage, setStage] = useState("PICK_DIFFICULTY");
   const [selectedDifficulty, setSelectedDifficulty] = useState("beginner");
+  // Set when the student opens a tier other than their locked one. Practice
+  // work is saved but never reviewed and never scores.
+  const [practiceTier, setPracticeTier] = useState(null);
+  const [lockError, setLockError] = useState("");
+
+  // The tier currently being worked on: a practice tier if one is open,
+  // otherwise the permanently locked tier.
+  const activeDifficulty = practiceTier || lockedDifficulty || selectedDifficulty;
+  const isPracticeMode = !!practiceTier && practiceTier !== lockedDifficulty;
 
   // Questions for chosen difficulty
   const questions =
     useQuery(api.coding.getCodingQuestionsForRound, {
       dayId,
-      difficulty: selectedDifficulty,
+      difficulty: activeDifficulty,
     }) || [];
 
   // Active question index
@@ -75,6 +89,7 @@ export default function StudentCodingPage() {
   const [tabSwitchWarning, setTabSwitchWarning] = useState(false);
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [antiCheatToast, setAntiCheatToast] = useState("");
+  const isSubmittingRef = useRef(false);
 
   // AI Evaluation state
   const [isEvaluating, setIsEvaluating] = useState(false);
@@ -96,12 +111,16 @@ export default function StudentCodingPage() {
       : (activeQuestion ? STARTER_TEMPLATES[currentLang] || "" : "");
 
   const handleFinishRound = async (isTimeUp = false) => {
+    // Mark submission in progress so the anti-cheat listeners ignore
+    // the blur/visibility events caused by confirm() and the async flow.
+    isSubmittingRef.current = true;
     if (
       !isTimeUp &&
       !confirm(
         "Are you ready to submit your solutions and receive AI evaluation? Coding carry NO marks."
       )
     ) {
+      isSubmittingRef.current = false;
       return;
     }
 
@@ -111,7 +130,7 @@ export default function StudentCodingPage() {
         await submitAnswerMutation({
           dayId,
           questionId: activeQuestion._id,
-          difficulty: selectedDifficulty,
+          difficulty: activeDifficulty,
           code: currentCode,
           language: currentLang,
         });
@@ -126,7 +145,7 @@ export default function StudentCodingPage() {
     try {
       const res = await evaluateRoundAction({
         dayId,
-        difficulty: selectedDifficulty,
+        difficulty: activeDifficulty,
       });
       setEvalResult(res.feedback || "Evaluation complete!");
       setStage("FEEDBACK");
@@ -155,6 +174,16 @@ export default function StudentCodingPage() {
       setStage("FEEDBACK");
     }
   }, [existingFeedback, stage, evalResult]);
+
+  // Once a tier is locked the picker is skipped entirely: opening any coding
+  // round drops the student straight into their tier. The picker only appears
+  // for a student who has never chosen one.
+  useEffect(() => {
+    if (lockedDifficulty && stage === "PICK_DIFFICULTY" && !existingFeedback && !practiceTier) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setStage("CODING");
+    }
+  }, [lockedDifficulty, stage, existingFeedback, practiceTier]);
 
   // Prepopulate codes and languages from existing submissions (async Convex
   // query result) — legitimate external-sync use of useEffect.
@@ -212,13 +241,14 @@ export default function StudentCodingPage() {
     if (stage !== "CODING") return;
 
     const handleVisibilityChange = () => {
-      if (document.hidden) {
+      if (document.hidden && !isSubmittingRef.current) {
         setTabSwitchCount((prev) => prev + 1);
         setTabSwitchWarning(true);
       }
     };
 
     const handleWindowBlur = () => {
+      if (isSubmittingRef.current) return;
       setTabSwitchCount((prev) => prev + 1);
       setTabSwitchWarning(true);
     };
@@ -295,7 +325,7 @@ export default function StudentCodingPage() {
       await submitAnswerMutation({
         dayId,
         questionId: activeQuestion._id,
-        difficulty: selectedDifficulty,
+        difficulty: activeDifficulty,
         code: currentCode,
         language: currentLang,
       });
@@ -365,11 +395,14 @@ export default function StudentCodingPage() {
               CODING_ROUND {day?.codingPointsTotal ? `// ${day.codingPointsTotal} PTS MAX` : "// SCORED"}
             </div>
             <h1 className="font-display font-black text-3xl md:text-4xl uppercase tracking-tight text-black dark:text-white">
-              Choose Difficulty Level
+              Choose Your Difficulty Level
             </h1>
             <p className="font-mono text-xs md:text-sm text-black/60 dark:text-white/60 mt-2 max-w-2xl leading-relaxed">
-              Your <strong>first attempted tier</strong> is scored — the admin will review your code and assign points. You can attempt other tiers for extra practice, but only the first tier counts toward your score.
+              This is a <strong>one-time, permanent choice</strong> — like your department. It applies to every coding round in the bootcamp, and only this tier is reviewed by staff and worth points. You can still open other tiers afterwards for practice, but they are never scored. Contact an admin if you need it changed later.
             </p>
+            {lockError && (
+              <p className="font-mono text-[11px] text-red-600 dark:text-red-400 mt-3">{lockError}</p>
+            )}
             {existingSubmissions && existingSubmissions.length > 0 && (() => {
               const scoredSubs = existingSubmissions.filter(s => s.isScored);
               if (scoredSubs.length > 0) {
@@ -543,13 +576,23 @@ export default function StudentCodingPage() {
             </div>
             <button
               type="button"
-              onClick={() => {
-                setActiveQuestionIndex(0);
-                setStage("CODING");
+              onClick={async () => {
+                setLockError("");
+                try {
+                  await lockDifficultyMutation({ difficulty: selectedDifficulty });
+                  setActiveQuestionIndex(0);
+                  setStage("CODING");
+                } catch (err) {
+                  setLockError(
+                    err?.message?.includes("CODING_DIFFICULTY_ALREADY_LOCKED")
+                      ? "Your difficulty is already locked. Reload the page to continue in your existing tier."
+                      : "Could not save your choice. Please try again."
+                  );
+                }
               }}
               className="w-full sm:w-auto font-mono text-xs uppercase tracking-wider px-8 py-3 rounded-xl bg-black dark:bg-white text-white dark:text-black hover:bg-black/85 dark:hover:bg-white/85 transition-all font-bold flex items-center justify-center gap-2"
             >
-              <span>START_CODING_ROUND</span>
+              <span>LOCK_IN_AND_START</span>
               <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
                 <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
               </svg>
@@ -620,7 +663,7 @@ export default function StudentCodingPage() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <span className="font-mono text-[9px] uppercase tracking-widest px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold mb-2 inline-block">
-                  {selectedDifficulty.toUpperCase()} {"// SUBMITTED FOR REVIEW"}
+                  {String(activeDifficulty || "").toUpperCase()} {isPracticeMode ? "// PRACTICE (NOT SCORED)" : "// SUBMITTED FOR REVIEW"}
                 </span>
                 <h1 className="font-display font-black text-2xl md:text-3xl uppercase tracking-tight text-black dark:text-white mt-1">
                   AI Feedback & Submission Status
@@ -630,13 +673,25 @@ export default function StudentCodingPage() {
                 </p>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setStage("PICK_DIFFICULTY")}
-                  className="font-mono text-[10px] uppercase tracking-wider px-4 py-2 rounded-lg border border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-                >
-                  TRY_ANOTHER_TIER
-                </button>
+                {/* Practice at another tier: saved for the student's own
+                    benefit, never reviewed, never scored. */}
+                {["beginner", "intermediate", "advanced"]
+                  .filter((t) => t !== lockedDifficulty)
+                  .map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setPracticeTier(t);
+                        setActiveQuestionIndex(0);
+                        setEvalResult(null);
+                        setStage("CODING");
+                      }}
+                      className="font-mono text-[10px] uppercase tracking-wider px-4 py-2 rounded-lg border border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                    >
+                      PRACTICE_{t.toUpperCase()}
+                    </button>
+                  ))}
                 <Link
                   href={`/dashboard/days/${dayId}`}
                   className="font-mono text-[10px] uppercase tracking-wider px-4 py-2 rounded-lg bg-black dark:bg-white text-white dark:text-black hover:bg-black/85 dark:hover:bg-white/85 transition-colors font-bold"
@@ -785,15 +840,29 @@ export default function StudentCodingPage() {
             </span>
             <span
               className={`font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded font-bold ${
-                selectedDifficulty === "beginner"
+                activeDifficulty === "beginner"
                   ? "bg-green-500/10 text-green-600 dark:text-green-400"
-                  : selectedDifficulty === "intermediate"
+                  : activeDifficulty === "intermediate"
                   ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
                   : "bg-purple-500/10 text-purple-600 dark:text-purple-400"
               }`}
             >
-              {selectedDifficulty}
+              {activeDifficulty}
             </span>
+            {isPracticeMode && (
+              <>
+                <span className="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded font-bold bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50">
+                  PRACTICE {"// NOT SCORED"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => { setPracticeTier(null); setActiveQuestionIndex(0); }}
+                  className="font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 rounded border border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                >
+                  BACK_TO_MY_TIER
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -858,18 +927,27 @@ export default function StudentCodingPage() {
       {questions.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
           <p className="font-mono text-xs uppercase tracking-widest text-black/30 dark:text-white/30 mb-3">
-            NO_QUESTIONS_FOUND_FOR_{selectedDifficulty.toUpperCase()}
+            NO_QUESTIONS_FOUND_FOR_{String(activeDifficulty || "").toUpperCase()}
           </p>
           <p className="font-mono text-xs text-black/50 dark:text-white/50 max-w-sm mb-4">
             The administrator has not configured questions for this difficulty tier yet.
           </p>
-          <button
-            type="button"
-            onClick={() => setStage("PICK_DIFFICULTY")}
-            className="font-mono text-xs uppercase tracking-wider px-4 py-2 rounded-lg border border-black/20 dark:border-white/20 hover:bg-black dark:hover:bg-white hover:text-white dark:hover:text-black transition-all"
-          >
-            CHOOSE_ANOTHER_TIER
-          </button>
+          {isPracticeMode ? (
+            <button
+              type="button"
+              onClick={() => { setPracticeTier(null); setActiveQuestionIndex(0); }}
+              className="font-mono text-xs uppercase tracking-wider px-4 py-2 rounded-lg border border-black/20 dark:border-white/20 hover:bg-black dark:hover:bg-white hover:text-white dark:hover:text-black transition-all"
+            >
+              BACK_TO_MY_TIER
+            </button>
+          ) : (
+            <Link
+              href={`/dashboard/days/${dayId}`}
+              className="font-mono text-xs uppercase tracking-wider px-4 py-2 rounded-lg border border-black/20 dark:border-white/20 hover:bg-black dark:hover:bg-white hover:text-white dark:hover:text-black transition-all"
+            >
+              BACK_TO_DAY
+            </Link>
+          )}
         </div>
       ) : (
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 overflow-hidden">

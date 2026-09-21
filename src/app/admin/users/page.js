@@ -52,6 +52,7 @@ export default function UsersPage() {
   
   const adminResetPassword = useAction(api.password.adminResetPassword);
   const adminUpdateDepartment = useMutation(api.users.adminUpdateDepartment);
+  const adminSetCodingDifficulty = useMutation(api.coding.adminSetCodingDifficulty);
   
   const [successUserId, setSuccessUserId] = useState(null);
   const [resettingUserId, setResettingUserId] = useState(null);
@@ -107,6 +108,25 @@ export default function UsersPage() {
       setTimeout(() => setSuccessUserId(null), 2000);
     } catch (e) {
       alert("Failed to update year.");
+    }
+  };
+
+  // Changing a locked coding tier moves which submissions count toward the
+  // student's score, so confirm before applying it.
+  const handleCodingDifficultyChange = async (userId, newDifficulty) => {
+    if (!newDifficulty) return;
+    const target = users.find(u => u._id === userId);
+    if (!confirm(
+      `Change coding tier for ${target?.name || target?.email || "this student"} to ${newDifficulty.toUpperCase()}?\n\n` +
+      `Their ${newDifficulty} submissions become the scored ones and enter the review queue. Points from their previous tier are removed.`
+    )) return;
+
+    try {
+      await adminSetCodingDifficulty({ targetUserId: userId, difficulty: newDifficulty });
+      setSuccessUserId(userId);
+      setTimeout(() => setSuccessUserId(null), 2000);
+    } catch (e) {
+      alert("Failed to update coding difficulty: " + e.message);
     }
   };
 
@@ -272,6 +292,17 @@ export default function UsersPage() {
                         <option value="2nd Year">2nd Year</option>
                         <option value="3rd Year">3rd Year</option>
                         <option value="4th Year">4th Year</option>
+                      </select>
+                      <select
+                        value={u.codingDifficulty || ""}
+                        onChange={(e) => handleCodingDifficultyChange(u._id, e.target.value)}
+                        title="Locked coding tier — only this tier is reviewed and scored"
+                        className="font-mono text-[10px] text-black/40 dark:text-white/40 bg-transparent border-none outline-none appearance-none cursor-pointer p-0 -ml-1 focus:ring-0 mt-0.5"
+                      >
+                        <option value="">— (Tier not chosen)</option>
+                        <option value="beginner">CODE: BEGINNER</option>
+                        <option value="intermediate">CODE: INTERMEDIATE</option>
+                        <option value="advanced">CODE: ADVANCED</option>
                       </select>
                     </div>
                   </td>

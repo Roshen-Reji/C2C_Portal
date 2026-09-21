@@ -102,9 +102,14 @@ export default function StudentDrawer({ isOpen, onClose, userId }) {
                       <p className="font-mono text-xs text-black/40 dark:text-white/40 uppercase tracking-widest mt-1">
                         ID // {data.user.participantId}
                       </p>
-                      <p className="font-mono text-sm font-bold text-black dark:text-white mt-2">
-                        {data.user.totalPoints || 0} <span className="text-black/40 dark:text-white/40 text-[10px] tracking-widest uppercase">TOTAL PTS</span>
+                      <p className="font-mono text-sm font-bold text-black dark:text-white mt-2" title="Matches the student leaderboard — department-filtered, recalculated from actual submissions/quizzes/attendance">
+                        {data.user.calculatedPoints} <span className="text-black/40 dark:text-white/40 text-[10px] tracking-widest uppercase">TOTAL PTS</span>
                       </p>
+                      {data.user.totalPoints !== data.user.calculatedPoints && (
+                        <p className="font-mono text-[10px] text-black/30 dark:text-white/30 mt-0.5" title="Raw stored total — can drift from the recalculated value above if content/points were edited after being awarded. Run the admin points-repair tool to resync.">
+                          ({data.user.totalPoints || 0} raw stored)
+                        </p>
+                      )}
                     </div>
                   </div>
 

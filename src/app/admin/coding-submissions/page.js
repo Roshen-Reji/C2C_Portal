@@ -10,7 +10,6 @@ export default function CodingSubmissionsPage() {
   const submissionsResult = useQuery(api.coding.listCodingSubmissionsAdmin);
   const submissions = useMemo(() => submissionsResult || [], [submissionsResult]);
   const reviewSubmission = useMutation(api.coding.reviewCodingSubmission);
-  const setScoredTier = useMutation(api.coding.setScoredCodingTier);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [weekFilter, setWeekFilter] = useState("All");
@@ -136,7 +135,7 @@ export default function CodingSubmissionsPage() {
           <p className="font-mono text-2xl font-bold text-green-600 dark:text-green-400">{reviewedCount}</p>
         </div>
         <div className="border border-black/[0.06] dark:border-white/[0.06] rounded-xl p-4 bg-[#F8F9FA] dark:bg-[#111111]">
-          <p className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-1">SCORED_SUBMISSIONS</p>
+          <p className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-1" title="Counts toward the student's total points — independent of review status. A submission can be pending AND count toward score.">COUNTS_TOWARD_SCORE</p>
           <p className="font-mono text-2xl font-bold text-blue-600 dark:text-blue-400">{scoredCount}</p>
         </div>
       </div>
@@ -334,54 +333,6 @@ export default function CodingSubmissionsPage() {
                                         </div>
                                       )}
 
-                                      {/* Unscored submissions */}
-                                      {unscoredSubs.length > 0 && (
-                                        <div>
-                                          <div className="flex items-center justify-between mb-2">
-                                            <p className="font-mono text-[8px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase font-bold">
-                                              PRACTICE_SUBMISSIONS (NOT_SCORED)
-                                            </p>
-                                            <div className="flex items-center gap-1.5">
-                                              {Array.from(new Set(unscoredSubs.map(s => s.difficulty))).map(diff => (
-                                                <button
-                                                  key={diff}
-                                                  onClick={async () => {
-                                                    if (confirm(`Switch scored tier to ${diff.toUpperCase()} for ${userData.userName}?`)) {
-                                                      await setScoredTier({ userId: userData.userId, dayId: dayData.dayId, difficulty: diff });
-                                                    }
-                                                  }}
-                                                  className="font-mono text-[8px] uppercase tracking-wider px-2 py-0.5 rounded border border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-black/60 dark:text-white/60 font-semibold"
-                                                >
-                                                  SET_{diff.toUpperCase()}_AS_SCORED
-                                                </button>
-                                              ))}
-                                            </div>
-                                          </div>
-                                          {unscoredSubs.map(sub => (
-                                            <div key={sub._id} className="border border-black/[0.06] dark:border-white/[0.06] rounded-lg p-3 mb-2 bg-[#F8F9FA] dark:bg-[#111111] opacity-60">
-                                              <div className="flex items-center justify-between">
-                                                <div>
-                                                  <p className="font-mono text-xs text-black/70 dark:text-white/70">{sub.questionTitle}</p>
-                                                  <p className="font-mono text-[9px] text-black/40 dark:text-white/40">
-                                                    {sub.difficulty.toUpperCase()} • {sub.language}
-                                                  </p>
-                                                </div>
-                                                <span className="font-mono text-[8px] uppercase tracking-wider px-2 py-0.5 rounded bg-black/5 dark:bg-white/5 text-black/40 dark:text-white/40">
-                                                  PRACTICE
-                                                </span>
-                                              </div>
-                                              <details className="mt-2">
-                                                <summary className="font-mono text-[9px] text-black/40 dark:text-white/40 cursor-pointer uppercase tracking-wider">
-                                                  VIEW_CODE
-                                                </summary>
-                                                <pre className="mt-2 p-3 rounded-lg bg-black/[0.04] dark:bg-white/[0.04] overflow-x-auto text-xs font-mono text-black/60 dark:text-white/60 max-h-[200px] overflow-y-auto">
-                                                  {sub.code}
-                                                </pre>
-                                              </details>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      )}
                                     </div>
                                   </motion.div>
                                 )}
