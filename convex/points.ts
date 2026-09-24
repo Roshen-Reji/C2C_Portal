@@ -61,7 +61,29 @@ export function dayCountsForStudent(day: any, student: any): boolean {
   const yearRestricted = day?.targetYears && day.targetYears.length > 0;
   const yearOk = !yearRestricted || !student?.year || day.targetYears.includes(student.year);
 
-  return deptOk && yearOk;
+  const levelOk = !student?.codingDifficulty || codingLevelMatches(day, student.codingDifficulty);
+
+  return deptOk && yearOk && levelOk;
+}
+
+/**
+ * Whether a day is meant for a given coding level. Days with no
+ * targetCodingLevels are for everyone. A student with no level only sees
+ * unrestricted days (they pick a level before seeing the roadmap anyway).
+ */
+export function codingLevelMatches(day: any, level: string | null | undefined): boolean {
+  const restricted = day?.targetCodingLevels && day.targetCodingLevels.length > 0;
+  if (!restricted || level === "ALL") return true;
+  return !!level && day.targetCodingLevels.includes(level);
+}
+
+/**
+ * The coding level a student is currently looking at: their browse-mode
+ * level if they set one, otherwise their own level. "ALL" shows every level.
+ * Use this for what to SHOW; use dayCountsForStudent for what to SCORE.
+ */
+export function viewingCodingLevelOf(user: any): string | null {
+  return user?.viewingCodingLevel || user?.codingDifficulty || null;
 }
 
 /**

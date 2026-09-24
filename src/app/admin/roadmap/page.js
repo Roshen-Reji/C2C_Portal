@@ -150,7 +150,7 @@ function WeekDays({ weekId, isWeekLocked }) {
                   )}
                 </div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
-                  {(!day.targetDepartments?.length && !day.targetYears?.length) && (
+                  {(!day.targetDepartments?.length && !day.targetYears?.length && !day.targetCodingLevels?.length) && (
                     <span className="px-1.5 py-0.5 bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/20 text-[8px] font-mono rounded uppercase tracking-widest">GLOBAL</span>
                   )}
                   {day.targetDepartments?.map(d => (
@@ -158,6 +158,9 @@ function WeekDays({ weekId, isWeekLocked }) {
                   ))}
                   {day.targetYears?.map(y => (
                     <span key={y} className="px-1.5 py-0.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 text-[8px] font-mono rounded uppercase tracking-widest">{y}</span>
+                  ))}
+                  {day.targetCodingLevels?.map(l => (
+                    <span key={l} className="px-1.5 py-0.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[8px] font-mono rounded uppercase tracking-widest">{l}</span>
                   ))}
                 </div>
                 <div className="font-mono text-[9px] text-black/40 dark:text-white/40 uppercase tracking-widest flex flex-wrap gap-3 items-center">

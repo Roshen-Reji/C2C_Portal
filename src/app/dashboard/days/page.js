@@ -8,13 +8,21 @@ import { motion, AnimatePresence } from "framer-motion";
 import LinkifiedText from "@/components/LinkifiedText";
 import { useState } from "react";
 
+const CODING_LEVELS = [
+  { id: "beginner", label: "Beginner" },
+  { id: "intermediate", label: "Intermediate" },
+  { id: "advanced", label: "Advanced" },
+];
+
 export default function RoadmapPage() {
   const user = useQuery(api.users.current);
   const weeks = useQuery(api.content.getWeeks);
   const updateProfile = useMutation(api.users.updateProfile);
+  const lockCodingLevel = useMutation(api.coding.lockMyCodingDifficulty);
 
   const [selectedDept, setSelectedDept] = useState("");
   const [selectedYear, setSelectedYear] = useState("");
+  const [selectedLevel, setSelectedLevel] = useState("");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   // Lazy initializer runs once on mount (outside the render body itself),
   // which satisfies react-hooks/purity while still giving an approximate
@@ -22,18 +30,32 @@ export default function RoadmapPage() {
   const [now] = useState(() => Date.now());
 
   const isStudent = user && (!user.role || user.role === "student");
-  const needsProfileSetup = isStudent && (!user.department || !user.year);
+  const needsDeptYear = isStudent && (!user.department || !user.year);
+  // Coding level works like year: it decides which days show up, so it is
+  // asked once here, before the roadmap is shown.
+  const needsCodingLevel = isStudent && !user.codingDifficulty;
+  const needsProfileSetup = needsDeptYear || needsCodingLevel;
   
   const isBrowsing = user && (
     (user.viewingDepartment && user.viewingDepartment !== user.department) || 
-    (user.viewingYear && user.viewingYear !== user.year)
+    (user.viewingYear && user.viewingYear !== user.year) ||
+    (user.viewingCodingLevel && user.viewingCodingLevel !== user.codingDifficulty)
   );
 
+  const setupComplete =
+    (!needsDeptYear || (selectedDept && selectedYear)) &&
+    (!needsCodingLevel || selectedLevel);
+
   const handleSaveSetup = async () => {
-    if (!selectedDept || !selectedYear) return;
+    if (!setupComplete) return;
     setIsSavingProfile(true);
     try {
-      await updateProfile({ department: selectedDept, year: selectedYear });
+      if (needsDeptYear) {
+        await updateProfile({ department: selectedDept, year: selectedYear });
+      }
+      if (needsCodingLevel) {
+        await lockCodingLevel({ difficulty: selectedLevel });
+      }
     } catch (err) {
       console.error(err);
       alert("Failed to save profile. Please try again.");
@@ -72,10 +94,13 @@ export default function RoadmapPage() {
             >
               <h2 className="font-display font-black text-2xl uppercase mb-2 text-black dark:text-white">Welcome!</h2>
               <p className="font-mono text-xs text-black/60 dark:text-white/60 mb-8">
-                Please select your department and year to personalize your roadmap and get access to your specific tasks and questions.
+                {needsDeptYear
+                  ? "Please select your department, year and coding level to personalize your roadmap and get access to your specific tasks and questions."
+                  : "Please select your coding level. You'll only see the coding days for this level."}
               </p>
               
               <div className="space-y-6">
+                {needsDeptYear && (<>
                 <div>
                   <label className="block font-mono text-[10px] tracking-widest uppercase text-black/50 dark:text-white/50 mb-3">Department</label>
                   <div className="grid grid-cols-3 gap-2">
@@ -113,11 +138,36 @@ export default function RoadmapPage() {
                     ))}
                   </div>
                 </div>
+                </>)}
+
+                {needsCodingLevel && (
+                  <div>
+                    <label className="block font-mono text-[10px] tracking-widest uppercase text-black/50 dark:text-white/50 mb-3">Coding Level</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {CODING_LEVELS.map(level => (
+                        <button
+                          key={level.id}
+                          onClick={() => setSelectedLevel(level.id)}
+                          className={`font-mono text-xs uppercase py-3 rounded-lg border transition-colors ${
+                            selectedLevel === level.id
+                              ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
+                              : "border-black/10 text-black/60 hover:bg-black/5 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/5"
+                          }`}
+                        >
+                          {level.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="font-mono text-[10px] text-black/40 dark:text-white/40 mt-2">
+                      This is permanent. Ask an admin if you need it changed later.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <button
                 onClick={handleSaveSetup}
-                disabled={!selectedDept || !selectedYear || isSavingProfile}
+                disabled={!setupComplete || isSavingProfile}
                 className="w-full mt-8 bg-black dark:bg-white text-white dark:text-black font-mono text-xs uppercase tracking-wider py-4 rounded-xl hover:opacity-80 transition-opacity disabled:opacity-50"
               >
                 {isSavingProfile ? "SAVING..." : "SAVE_&_CONTINUE"}
@@ -140,6 +190,7 @@ export default function RoadmapPage() {
           <p className="text-black/40 dark:text-white/40 mt-2 font-mono text-xs tracking-wider uppercase">
             {weeks.length} WEEK_CLUSTERS LOADED // SEQUENTIAL_MODE
             {!needsProfileSetup && (isBrowsing ? ` // TARGET: ${user.viewingDepartment || user.department} ${user.viewingYear || user.year} (BROWSING)` : (user?.department ? ` // TARGET: ${user.department} ${user.year}` : ""))}
+            {!needsProfileSetup && user?.codingDifficulty && ` // CODING: ${user.viewingCodingLevel && user.viewingCodingLevel !== user.codingDifficulty ? `${user.viewingCodingLevel} (BROWSING)` : user.codingDifficulty}`}
           </p>
           {isBrowsing && (
             <div className="mt-4 p-3 rounded-lg border border-blue-500/30 bg-blue-500/10 flex items-center gap-3 w-fit">
@@ -275,6 +326,12 @@ function WeekDays({ weekId, isWeekLocked, skipFetch }) {
                   <span className={isLocked ? "text-orange-500" : "text-green-500"}>
                     {isLocked ? (isWeekLocked ? `LOCKED BY WEEK` : `UNLOCKS ${new Date(day.unlockAt).toLocaleDateString('en-GB')}`) : "ACTIVE_NODE"}
                   </span>
+                  {day.codingEnabled && (
+                    <>
+                      <span className="w-1 h-1 rounded-full bg-black/20 dark:bg-white/20"></span>
+                      <span className="text-emerald-600 dark:text-emerald-400">CODING</span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

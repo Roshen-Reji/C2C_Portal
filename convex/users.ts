@@ -1,7 +1,7 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { auth } from "./auth";
-import { attendancePointsForDay, quizPointsForDay, dayCountsForStudent, attendanceSlotPoints, maxAttendanceSlotPoints } from "./points";
+import { attendancePointsForDay, quizPointsForDay, dayCountsForStudent, attendanceSlotPoints, maxAttendanceSlotPoints, codingLevelMatches } from "./points";
 
 export const current = query({
   args: {},
@@ -317,7 +317,8 @@ export const updateProfile = mutation({
 export const setViewingMode = mutation({
   args: { 
     department: v.optional(v.union(v.string(), v.null())), 
-    year: v.optional(v.union(v.string(), v.null())) 
+    year: v.optional(v.union(v.string(), v.null())),
+    codingLevel: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
     const userId = await auth.getUserId(ctx);
@@ -325,6 +326,7 @@ export const setViewingMode = mutation({
     const updates: any = {};
     if (args.department !== undefined) updates.viewingDepartment = args.department === null ? undefined : args.department;
     if (args.year !== undefined) updates.viewingYear = args.year === null ? undefined : args.year;
+    if (args.codingLevel !== undefined) updates.viewingCodingLevel = args.codingLevel === null ? undefined : args.codingLevel;
     await ctx.db.patch(userId, updates);
   }
 });
@@ -586,7 +588,8 @@ export const getVolunteersOverview = query({
       const pendingTaskReviews = volunteerSubmissions.filter(s => s.status === "Pending Review").length;
 
       const volunteerCodingSubmissions = codingSubmissions.filter(s => studentIds.has(s.userId));
-      const pendingCodingReviews = volunteerCodingSubmissions.filter(s => !s.status || s.status === "Pending Review").length;
+      // Practice (browse-mode) answers are never reviewed, so only scored ones are pending.
+      const pendingCodingReviews = volunteerCodingSubmissions.filter(s => s.isScored && (!s.status || s.status === "Pending Review")).length;
 
       const pendingReviews = pendingTaskReviews + pendingCodingReviews;
 
@@ -783,7 +786,8 @@ export const getUserPointsBreakdown = query({
         !targetUser.department || d.targetDepartments.includes(targetUser.department);
       const yearOk = !d.targetYears || d.targetYears.length === 0 ||
         !targetUser.year || d.targetYears.includes(targetUser.year);
-      return depOk && yearOk;
+      const levelOk = !targetUser.codingDifficulty || codingLevelMatches(d, targetUser.codingDifficulty);
+      return depOk && yearOk && levelOk;
     });
 
     return {
@@ -906,10 +910,10 @@ export const getBootcampCompletionReport = query({
     // This must mirror every source that can increment student.totalPoints
     // (submitTask, quiz completion, reviewDescriptiveSubmission, coding
     // review) or the numerator/denominator will disagree — see FINDING 1.
-    // Coding uses day.codingPointsTotal (not a sum over codingQuestions) because a
-    // student is only ever scored on ONE difficulty tier per day (see coding.ts
-    // submitCodingAnswer), and every tier's questions are capped at codingPointsTotal
-    // (see coding.ts upsertCodingQuestion) — summing all tiers would overcount 3x.
+    // Coding uses day.codingPointsTotal, which coding.ts keeps equal to the sum
+    // of the day's question max points (see syncDayCodingPoints). For legacy
+    // days whose questions are split across tiers it counts only the largest
+    // tier, since a student is only ever scored on their own level.
     // `descSub` is this student's descriptive submission for the day, when one
     // exists. A graded descriptive answer occupies the attendance slot and has
     // no configured cap in the schema, so the denominator must admit what was

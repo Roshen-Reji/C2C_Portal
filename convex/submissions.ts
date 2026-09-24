@@ -1,7 +1,7 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { auth } from "./auth";
-import { attendancePointsForDay } from "./points";
+import { attendancePointsForDay, dayCountsForStudent } from "./points";
 
 /**
  * Purpose: Middleware to enforce admin or volunteer roles for grading paths.
@@ -217,9 +217,9 @@ export const submitTask = mutation({
     const hasTask = !!day.taskDescription;
     
     const currentUser = await ctx.db.get(userId);
-    const isBrowsingDept = day.targetDepartments && day.targetDepartments.length > 0 && currentUser?.department && !day.targetDepartments.includes(currentUser.department);
-    const isBrowsingYear = day.targetYears && day.targetYears.length > 0 && currentUser?.year && !day.targetYears.includes(currentUser.year);
-    const isBrowsing = isBrowsingDept || isBrowsingYear;
+    // Browsing = the day isn't meant for this student's own department, year
+    // or coding level.
+    const isBrowsing = !dayCountsForStudent(day, currentUser);
     
     // Auto-approve if there is no task required
     const initialStatus = hasTask ? "Pending Review" : "Approved";
