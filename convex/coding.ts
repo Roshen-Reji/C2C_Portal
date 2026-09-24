@@ -615,3 +615,85 @@ export const saveCodingFeedbackInternal = internalMutation({
     }
   },
 });
+
+// ----------------------------------------------------
+// REFERENCE MATERIAL (per-difficulty content board)
+// ----------------------------------------------------
+
+/**
+ * Fetch the reference/content material for a given difficulty tier.
+ * Returns null if no material has been set for that tier yet.
+ * Public query — students need to read this during the coding round.
+ */
+export const getReferenceMaterial = query({
+  args: {
+    difficulty: v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("codingReferenceMaterial")
+      .withIndex("by_difficulty", (q) => q.eq("difficulty", args.difficulty))
+      .first();
+  },
+});
+
+/**
+ * Create or update the reference material for a difficulty tier (admin only).
+ * Upsert semantics: one document per difficulty.
+ */
+export const upsertReferenceMaterial = mutation({
+  args: {
+    difficulty: v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")),
+    title: v.string(),
+    description: v.optional(v.string()),
+    links: v.optional(v.array(v.object({
+      label: v.string(),
+      url: v.string(),
+    }))),
+  },
+  handler: async (ctx, args) => {
+    await checkAdmin(ctx);
+
+    const existing = await ctx.db
+      .query("codingReferenceMaterial")
+      .withIndex("by_difficulty", (q) => q.eq("difficulty", args.difficulty))
+      .first();
+
+    const data = {
+      difficulty: args.difficulty,
+      title: args.title,
+      description: args.description,
+      links: args.links,
+      updatedAt: Date.now(),
+    };
+
+    if (existing) {
+      await ctx.db.patch(existing._id, data);
+      return existing._id;
+    } else {
+      return await ctx.db.insert("codingReferenceMaterial", data);
+    }
+  },
+});
+
+/**
+ * Delete the reference material for a difficulty tier (admin only).
+ */
+export const deleteReferenceMaterial = mutation({
+  args: {
+    difficulty: v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")),
+  },
+  handler: async (ctx, args) => {
+    await checkAdmin(ctx);
+
+    const existing = await ctx.db
+      .query("codingReferenceMaterial")
+      .withIndex("by_difficulty", (q) => q.eq("difficulty", args.difficulty))
+      .first();
+
+    if (existing) {
+      await ctx.db.delete(existing._id);
+    }
+  },
+});
+

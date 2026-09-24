@@ -66,6 +66,12 @@ export default function StudentCodingPage() {
   const activeDifficulty = practiceTier || lockedDifficulty || selectedDifficulty;
   const isPracticeMode = !!practiceTier && practiceTier !== lockedDifficulty;
 
+  // Reference material for the current difficulty tier
+  const refMaterial = useQuery(
+    api.coding.getReferenceMaterial,
+    activeDifficulty ? { difficulty: activeDifficulty } : "skip"
+  );
+
   // Questions for chosen difficulty
   const questions =
     useQuery(api.coding.getCodingQuestionsForRound, {
@@ -90,6 +96,9 @@ export default function StudentCodingPage() {
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [antiCheatToast, setAntiCheatToast] = useState("");
   const isSubmittingRef = useRef(false);
+
+  // Reference material panel
+  const [refPanelOpen, setRefPanelOpen] = useState(false);
 
   // AI Evaluation state
   const [isEvaluating, setIsEvaluating] = useState(false);
@@ -1045,6 +1054,78 @@ export default function StudentCodingPage() {
                 </svg>
               </button>
             </div>
+
+            {/* Reference Material Collapsible Panel */}
+            {refMaterial && (
+              <div className="mt-4 rounded-xl border border-indigo-200/60 dark:border-indigo-700/30 bg-indigo-50/50 dark:bg-indigo-950/20 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setRefPanelOpen(!refPanelOpen)}
+                  className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-indigo-100/50 dark:hover:bg-indigo-900/20 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <svg className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" viewBox="0 0 16 16" fill="none">
+                      <path d="M3 2h10a1 1 0 011 1v10a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1zm1 2v2h8V4H4zm0 4v1h5V8H4zm0 3v1h3v-1H4z" fill="currentColor"/>
+                    </svg>
+                    <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-indigo-700 dark:text-indigo-300">
+                      {refMaterial.title}
+                    </span>
+                    <span className="font-mono text-[9px] px-1.5 py-0.5 rounded bg-indigo-200/50 dark:bg-indigo-800/30 text-indigo-600 dark:text-indigo-400">
+                      REF
+                    </span>
+                  </div>
+                  <svg className={`w-3.5 h-3.5 text-indigo-400 transition-transform ${refPanelOpen ? 'rotate-180' : ''}`} viewBox="0 0 16 16" fill="none">
+                    <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                </button>
+
+                <AnimatePresence>
+                  {refPanelOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.15 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="px-4 pb-4 pt-1 border-t border-indigo-200/40 dark:border-indigo-700/20 space-y-3">
+                        {/* Description */}
+                        {refMaterial.description && (
+                          <div className="font-mono text-[11px] leading-relaxed text-indigo-900/70 dark:text-indigo-200/70 whitespace-pre-wrap select-none">
+                            <LinkifiedText>{refMaterial.description}</LinkifiedText>
+                          </div>
+                        )}
+
+                        {/* Links */}
+                        {refMaterial.links && refMaterial.links.length > 0 && (
+                          <div className="space-y-1.5">
+                            <p className="font-mono text-[9px] tracking-[0.2em] text-indigo-500/60 dark:text-indigo-400/60 uppercase">
+                              USEFUL_LINKS
+                            </p>
+                            {refMaterial.links.map((link, idx) => (
+                              <a
+                                key={idx}
+                                href={link.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/60 dark:bg-black/20 border border-indigo-200/40 dark:border-indigo-700/20 hover:border-indigo-400 dark:hover:border-indigo-500 transition-colors group"
+                              >
+                                <svg className="w-3 h-3 text-indigo-500/60 group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors shrink-0" viewBox="0 0 16 16" fill="none">
+                                  <path d="M6 3h7v7M13 3L7 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                                </svg>
+                                <span className="font-mono text-[11px] text-indigo-700 dark:text-indigo-300 group-hover:text-indigo-900 dark:group-hover:text-indigo-100 transition-colors truncate">
+                                  {link.label}
+                                </span>
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
           </div>
 
           {/* Right Panel: Monaco Code Editor */}
