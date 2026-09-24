@@ -91,10 +91,16 @@ export default function CompletionPage() {
 
       // 3. Verify Score Criteria
       let scoreOk = true;
-      // Clamp to 100% defensively: totalPoints can still exceed possiblePoints in
-      // edge cases (e.g. points earned on since-deleted/edited days) — see FINDING 1.
+      // Score the student on departmentScore, not the raw all-time totalPoints:
+      // the denominator (studentTotalPossiblePoints) only counts days that target
+      // this student's department/year, so dividing the all-department total by it
+      // is what produced percentages above 100%. departmentScore is computed over
+      // exactly the same day set as the denominator, so the two now agree.
+      // The clamp stays as a floor against genuinely bad data, but it should no
+      // longer be load-bearing.
+      const scoreNumerator = student.departmentScore ?? student.totalPoints;
       const scorePercentage = studentTotalPossiblePoints > 0
-        ? Math.min(100, (student.totalPoints / studentTotalPossiblePoints) * 100)
+        ? Math.min(100, (scoreNumerator / studentTotalPossiblePoints) * 100)
         : 0;
       if (scoreCriteriaEnabled) {
         scoreOk = scorePercentage >= scoreThresholdPercent;

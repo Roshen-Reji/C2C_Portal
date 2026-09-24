@@ -1,6 +1,6 @@
 import { mutation } from "./_generated/server";
 import { auth } from "./auth";
-import { attendancePointsForDay, quizPointsForDay, dayCountsForStudent } from "./points";
+import { attendancePointsForDay, quizPointsForDay, dayCountsForStudent, attendanceSlotPoints } from "./points";
 
 async function checkAdmin(ctx: any) {
   const userId = await auth.getUserId(ctx);
@@ -109,12 +109,7 @@ export const allPoints = mutation({
           }
         }
 
-        let attendancePoints = 0;
-        if (progress && progress.attendanceMarked) {
-          attendancePoints = (descSub && descSub.pointsAwarded !== undefined)
-            ? descSub.pointsAwarded
-            : attendancePointsForDay(day);
-        }
+        const attendancePoints = attendanceSlotPoints(day, progress, descSub);
 
         actualTotal += quizPoints + taskPoints + attendancePoints + codingPts;
       }

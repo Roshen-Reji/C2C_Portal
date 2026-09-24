@@ -912,13 +912,12 @@ export const markAttendance = mutation({
 
     const wasMarked = existing ? existing.attendanceMarked : false;
     const attendanceDay = await ctx.db.get(args.dayId);
-    // Award/deduct the day's configured attendance value, not a hardcoded 5,
-    // so toggling attendance off always removes exactly what was granted.
-    const attendanceValue = attendanceDay
-      ? (attendanceDay.attendancePoints !== undefined
-          ? Math.max(0, attendanceDay.attendancePoints)
-          : 5)
-      : 5;
+    // Award/deduct the day's configured attendance value via the shared helper,
+    // not a local copy of the rule. The inline version here ignored
+    // attendanceEnabled and so paid 5 points on days that have attendance
+    // switched off — points no read path ever credits, which is why stored
+    // totals drifted above what the leaderboard recomputes.
+    const attendanceValue = attendancePointsForDay(attendanceDay);
 
     if (args.marked && !wasMarked) {
       const user = await ctx.db.get(args.userId);
@@ -963,9 +962,9 @@ export const markBulkAttendance = mutation({
     }
 
     const bulkDay = await ctx.db.get(args.dayId);
-    const bulkAttendanceValue = bulkDay
-      ? (bulkDay.attendancePoints !== undefined ? Math.max(0, bulkDay.attendancePoints) : 5)
-      : 5;
+    // Same shared rule as markAttendance — see the note there on why the
+    // inline copy over-awarded on attendance-disabled days.
+    const bulkAttendanceValue = attendancePointsForDay(bulkDay);
 
     for (const uid of args.userIds) {
       // Volunteers can only mark attendance for their assigned students
