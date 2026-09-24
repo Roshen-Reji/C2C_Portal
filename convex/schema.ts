@@ -240,4 +240,17 @@ export default defineSchema({
     feedback: v.string(),
     generatedAt: v.number(),
   }).index("by_userId_and_dayId", ["userId", "dayId"]),
+
+  // Per-difficulty reference/content board visible throughout the coding round.
+  // One document per difficulty level — shared across all days.
+  codingReferenceMaterial: defineTable({
+    difficulty: v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")),
+    title: v.string(),
+    description: v.optional(v.string()),
+    links: v.optional(v.array(v.object({
+      label: v.string(),
+      url: v.string(),
+    }))),
+    updatedAt: v.number(),
+  }).index("by_difficulty", ["difficulty"]),
 });

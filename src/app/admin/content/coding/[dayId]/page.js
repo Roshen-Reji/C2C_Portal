@@ -20,6 +20,8 @@ export default function AdminCodingManagementPage() {
   const saveConfig = useMutation(api.coding.saveCodingConfig);
   const upsertQuestion = useMutation(api.coding.upsertCodingQuestion);
   const deleteQuestion = useMutation(api.coding.deleteCodingQuestion);
+  const upsertRefMaterial = useMutation(api.coding.upsertReferenceMaterial);
+  const deleteRefMaterial = useMutation(api.coding.deleteReferenceMaterial);
 
   const [activeTab, setActiveTab] = useState("beginner");
   const [timerEnabled, setTimerEnabled] = useState(false);
@@ -33,6 +35,15 @@ export default function AdminCodingManagementPage() {
   const [editingQuestion, setEditingQuestion] = useState(null);
   const [isSavingQuestion, setIsSavingQuestion] = useState(false);
 
+  // Reference material state
+  const refMaterial = useQuery(api.coding.getReferenceMaterial, { difficulty: activeTab });
+  const [refExpanded, setRefExpanded] = useState(false);
+  const [refTitle, setRefTitle] = useState("");
+  const [refDescription, setRefDescription] = useState("");
+  const [refLinks, setRefLinks] = useState([]);
+  const [isSavingRef, setIsSavingRef] = useState(false);
+  const [refSaved, setRefSaved] = useState(false);
+
   // Syncs local timer form fields from the async Convex config query.
   useEffect(() => {
     if (config) {
@@ -43,6 +54,20 @@ export default function AdminCodingManagementPage() {
       }
     }
   }, [config]);
+
+  // Sync reference material form when query result changes or tab switches
+  useEffect(() => {
+    if (refMaterial) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRefTitle(refMaterial.title || "");
+      setRefDescription(refMaterial.description || "");
+      setRefLinks(refMaterial.links || []);
+    } else {
+      setRefTitle("");
+      setRefDescription("");
+      setRefLinks([]);
+    }
+  }, [refMaterial, activeTab]);
 
   if (currentUser === undefined || day === undefined) {
     return (
@@ -336,6 +361,186 @@ export default function AdminCodingManagementPage() {
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Reference Material Editor (per-difficulty) */}
+        <div className="mb-6 rounded-xl border border-black/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#0c0c0c] overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setRefExpanded(!refExpanded)}
+            className="w-full flex items-center justify-between p-4 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
+                  <path d="M3 2h10a1 1 0 011 1v10a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1zm1 2v2h8V4H4zm0 4v1h5V8H4zm0 3v1h3v-1H4z" fill="currentColor"/>
+                </svg>
+              </div>
+              <div className="text-left">
+                <p className="font-mono text-xs font-bold uppercase tracking-wider text-black dark:text-white">
+                  Reference Material — {activeTab.toUpperCase()}
+                </p>
+                <p className="font-mono text-[10px] text-black/40 dark:text-white/40 mt-0.5">
+                  {refMaterial ? `"${refMaterial.title}" • ${(refMaterial.links || []).length} link(s)` : "No material set — click to add"}
+                </p>
+              </div>
+            </div>
+            <svg className={`w-4 h-4 text-black/40 dark:text-white/40 transition-transform ${refExpanded ? 'rotate-180' : ''}`} viewBox="0 0 16 16" fill="none">
+              <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          </button>
+
+          <AnimatePresence>
+            {refExpanded && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="overflow-hidden"
+              >
+                <div className="px-4 pb-5 pt-2 space-y-4 border-t border-black/[0.06] dark:border-white/[0.06]">
+                  <p className="font-mono text-[10px] text-black/50 dark:text-white/50">
+                    This reference material is shared across ALL coding days for the <strong>{activeTab.toUpperCase()}</strong> tier. Students see it as a collapsible panel during the coding round.
+                  </p>
+
+                  {/* Title */}
+                  <div>
+                    <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">
+                      BOARD_TITLE *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={`e.g. ${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Reference Guide`}
+                      value={refTitle}
+                      onChange={(e) => setRefTitle(e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+
+                  {/* Description */}
+                  <div>
+                    <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">
+                      DESCRIPTION / NOTES (MARKDOWN)
+                    </label>
+                    <textarea
+                      rows={4}
+                      placeholder="Key concepts, tips, syntax cheatsheets, or any content students should reference while coding..."
+                      value={refDescription}
+                      onChange={(e) => setRefDescription(e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+
+                  {/* Links */}
+                  <div>
+                    <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">
+                      REFERENCE_LINKS
+                    </label>
+                    <div className="space-y-2">
+                      {refLinks.map((link, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            placeholder="Label (e.g. Python Docs)"
+                            value={link.label}
+                            onChange={(e) => {
+                              const updated = [...refLinks];
+                              updated[idx] = { ...updated[idx], label: e.target.value };
+                              setRefLinks(updated);
+                            }}
+                            className={`flex-1 ${fieldClass}`}
+                          />
+                          <input
+                            type="url"
+                            placeholder="https://..."
+                            value={link.url}
+                            onChange={(e) => {
+                              const updated = [...refLinks];
+                              updated[idx] = { ...updated[idx], url: e.target.value };
+                              setRefLinks(updated);
+                            }}
+                            className={`flex-[2] ${fieldClass}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setRefLinks(refLinks.filter((_, i) => i !== idx))}
+                            className="p-1.5 rounded text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shrink-0"
+                          >
+                            <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+                              <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                            </svg>
+                          </button>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setRefLinks([...refLinks, { label: "", url: "" }])}
+                        className="font-mono text-[10px] uppercase tracking-wider px-3 py-1.5 rounded border border-dashed border-black/15 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-black/60 dark:text-white/60 flex items-center gap-1.5"
+                      >
+                        <svg className="w-3 h-3" viewBox="0 0 16 16" fill="none">
+                          <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                        </svg>
+                        ADD_LINK
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="flex items-center justify-between pt-2">
+                    {refMaterial && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (confirm(`Delete ALL reference material for ${activeTab.toUpperCase()}? Students will no longer see it.`)) {
+                            try {
+                              await deleteRefMaterial({ difficulty: activeTab });
+                              setRefTitle(""); setRefDescription(""); setRefLinks([]);
+                            } catch (err) {
+                              alert("Failed to delete: " + (err.message || "Unknown error"));
+                            }
+                          }
+                        }}
+                        className="font-mono text-[10px] uppercase tracking-wider px-3 py-1.5 rounded text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/40 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                      >
+                        DELETE_MATERIAL
+                      </button>
+                    )}
+                    <div className="flex items-center gap-2 ml-auto">
+                      {refSaved && (
+                        <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">SAVED!</span>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isSavingRef || !refTitle.trim()}
+                        onClick={async () => {
+                          setIsSavingRef(true);
+                          try {
+                            const validLinks = refLinks.filter(l => l.label.trim() && l.url.trim());
+                            await upsertRefMaterial({
+                              difficulty: activeTab,
+                              title: refTitle.trim(),
+                              description: refDescription.trim() || undefined,
+                              links: validLinks.length > 0 ? validLinks : undefined,
+                            });
+                            setRefSaved(true);
+                            setTimeout(() => setRefSaved(false), 2000);
+                          } catch (err) {
+                            alert("Failed to save reference material: " + (err.message || "Unknown error"));
+                          } finally {
+                            setIsSavingRef(false);
+                          }
+                        }}
+                        className="font-mono text-[10px] uppercase tracking-wider px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors disabled:opacity-50 font-bold flex items-center gap-1.5"
+                      >
+                        {isSavingRef ? "SAVING..." : "SAVE_REFERENCE_MATERIAL"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Warning if Day Coding Points is 0 */}
