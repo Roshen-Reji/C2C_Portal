@@ -1,7 +1,7 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { auth } from "./auth";
-import { attendancePointsForDay, quizPointsForDay, dayCountsForStudent } from "./points";
+import { attendancePointsForDay, quizPointsForDay, dayCountsForStudent, attendanceSlotPoints, maxAttendanceSlotPoints } from "./points";
 
 export const current = query({
   args: {},
@@ -257,12 +257,7 @@ export const getLeaderboard = query({
           }
         }
 
-        let attendancePoints = 0;
-        if (progress && progress.attendanceMarked) {
-          attendancePoints = (descSub && descSub.pointsAwarded !== undefined)
-            ? descSub.pointsAwarded
-            : attendancePointsForDay(day);
-        }
+        const attendancePoints = attendanceSlotPoints(day, progress, descSub);
 
         actualTotal += quizPoints + taskPoints + attendancePoints + codingPts;
       }
@@ -743,12 +738,7 @@ export const getUserPointsBreakdown = query({
         taskCompletedAt = submission.submittedAt;
       }
 
-      let attendancePoints = 0;
-      if (progress && progress.attendanceMarked) {
-        attendancePoints = (descSub && descSub.pointsAwarded !== undefined)
-          ? descSub.pointsAwarded
-          : attendancePointsForDay(day);
-      }
+      const attendancePoints = attendanceSlotPoints(day, progress, descSub);
 
       const codingPts = codingPointsByDay.get(day._id) || 0;
 
@@ -920,7 +910,12 @@ export const getBootcampCompletionReport = query({
     // student is only ever scored on ONE difficulty tier per day (see coding.ts
     // submitCodingAnswer), and every tier's questions are capped at codingPointsTotal
     // (see coding.ts upsertCodingQuestion) — summing all tiers would overcount 3x.
-    const maxPointsForDay = (d: any) => {
+    // `descSub` is this student's descriptive submission for the day, when one
+    // exists. A graded descriptive answer occupies the attendance slot and has
+    // no configured cap in the schema, so the denominator must admit what was
+    // actually awarded — otherwise a generous review produces a score above
+    // 100% that the admin Completion page then has to clamp.
+    const maxPointsForDay = (d: any, descSub?: any) => {
       let max = 0;
       if (d.taskDescription) max += d.taskPointsOnTime || 0;
       if (daysWithQuiz.has(d._id)) {
@@ -930,7 +925,7 @@ export const getBootcampCompletionReport = query({
           ? d.quizPointsOnTime
           : (quizQuestionCount.get(d._id) || 0);
       }
-      max += attendancePointsForDay(d);
+      max += maxAttendanceSlotPoints(d, descSub);
       max += d.codingPointsTotal || 0;
       return max;
     };
@@ -970,12 +965,7 @@ export const getBootcampCompletionReport = query({
             : (submission.isLate ? (day.taskPointsLate || 0) : (day.taskPointsOnTime || 0));
         }
 
-        let attendancePoints = 0;
-        if (progress && progress.attendanceMarked) {
-          attendancePoints = descSub && descSub.pointsAwarded !== undefined
-            ? descSub.pointsAwarded
-            : attendancePointsForDay(day);
-        }
+        const attendancePoints = attendanceSlotPoints(day, progress, descSub);
 
         total += quizPoints + taskPoints + attendancePoints + codingPts;
       }
@@ -993,7 +983,15 @@ export const getBootcampCompletionReport = query({
       const studentTaskDays = studentDays.filter((d) => !!d.taskDescription);
       const studentQuizDays = studentDays.filter((d) => daysWithQuiz.has(d._id));
       const studentAttendanceDays = studentDays.filter((d) => d.attendanceEnabled === true);
-      const studentTotalPossiblePoints = studentDays.reduce((sum, d) => sum + maxPointsForDay(d), 0);
+      const studentTotalPossiblePoints = studentDays.reduce(
+        (sum, d) =>
+          sum +
+          maxPointsForDay(
+            d,
+            descSubmissions.find((ds) => ds.userId === student._id && ds.dayId === d._id)
+          ),
+        0
+      );
 
       // Tasks stats
       let completedTasksCount = 0;

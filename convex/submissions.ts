@@ -1,6 +1,7 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { auth } from "./auth";
+import { attendancePointsForDay } from "./points";
 
 /**
  * Purpose: Middleware to enforce admin or volunteer roles for grading paths.
@@ -451,7 +452,29 @@ export const reviewDescriptiveSubmission = mutation({
     
     const clampedPoints = Math.max(0, args.pointsAwarded);
     const oldPoints = submission.pointsAwarded || 0;
-    const diff = clampedPoints - oldPoints;
+
+    // The review score REPLACES the day's flat attendance award rather than
+    // stacking on it — that is how every read path (getLeaderboard,
+    // getUserPointsBreakdown, getBootcampCompletionReport, recalculatePoints)
+    // has always scored this slot, via attendanceSlotPoints. This mutation
+    // previously added the score on top of an attendance award the student had
+    // already been paid (by completing the quiz, or by staff marking them
+    // present), so the stored totalPoints came out higher than every view that
+    // recomputes it. Deduct that superseded award the first time we grade.
+    const day = await ctx.db.get(submission.dayId);
+    const progressBefore = await ctx.db
+      .query("userProgress")
+      .withIndex("by_userId_dayId", (q) =>
+        q.eq("userId", submission.userId).eq("dayId", submission.dayId)
+      )
+      .first();
+
+    const supersededAttendance =
+      oldPoints === 0 && progressBefore?.attendanceMarked
+        ? attendancePointsForDay(day)
+        : 0;
+
+    const diff = clampedPoints - oldPoints - supersededAttendance;
 
     // update submission
     await ctx.db.patch(args.submissionId, {
@@ -528,7 +551,26 @@ export const deleteDescriptiveSubmission = mutation({
     if (submission.pointsAwarded) {
       const user = await ctx.db.get(submission.userId);
       if (user) {
-        await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - submission.pointsAwarded) });
+        // Removing the review hands the day's attendance slot back to the flat
+        // attendance award (that is what attendanceSlotPoints will score once
+        // this row is gone), so restore it instead of leaving the student short
+        // by the award this review had superseded.
+        const day = await ctx.db.get(submission.dayId);
+        const progress = await ctx.db
+          .query("userProgress")
+          .withIndex("by_userId_dayId", (q) =>
+            q.eq("userId", submission.userId).eq("dayId", submission.dayId)
+          )
+          .first();
+        const restoredAttendance = progress?.attendanceMarked
+          ? attendancePointsForDay(day)
+          : 0;
+        await ctx.db.patch(user._id, {
+          totalPoints: Math.max(
+            0,
+            (user.totalPoints || 0) - submission.pointsAwarded + restoredAttendance
+          ),
+        });
       }
     }
     
