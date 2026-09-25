@@ -1,15 +1,15 @@
-# C2C BOOTCAMP
+#C2C BOOTCAMP
 
 Welcome to **C2C**, a comprehensive, tactical learning platform configured to launch minds into software engineering and data analytics logic. Built for data processing, logical problem solving, and analytical visualization, C2C merges clean,  modern aesthetic with a high-performance modern web stack.
 
 The platform is engineered using a robust technical stack:
 - **Next.js 14 (App Router)** // Primary Cognitive Interface
 - **Convex** // Real-time Synchronization & Data Architecture
-- **@convex-dev/auth** // Secure, Role-Based Access Control
-- **Tailwind v4 & Framer Motion** //High-Fidelity UI & Telemetry Animations
+- **@convex-dev/auth** // Secure,Role-Based Access Control
+- **Tailwind v4 & Framer Motion** // High-Fidelity UI & Telemetry Animations
 ---
 
-## ⚙️ SYSTEM ROLES & ACCESS HIERARCHY
+## ⚙️SYSTEM ROLES & ACCESS HIERARCHY
 
 The platform enforces strict Role-Based Access Control (RBAC) to govern the learning architecture and protect system integrity. Every user is automatically assigned a tracking ID based on their role (e.g., `C2C2026-xxx`, `C2CADMIN-xxx`, `C2CVOL-xxx`).
 
@@ -61,7 +61,7 @@ Handles all distributed processing and state persistence securely on the server.
 - `submissions.ts`: Quality control mutations for evaluating operative performance.
 
 ### FRONTEND VISUALIZER (`src/`)
-Compiles UI topology, routing, and data visualization dashboards.
+Compiles UItopology, routing, and data visualization dashboards.
 - `app/admin/`: Shielded routes for the Mainframe Control Interface and Staff Portal.
 - `app/dashboard/`: Shielded routes for the Initiate Cognitive Vault.
 - `components/`: Modular, reusable interface components (e.g., `AppSidebar`, dynamic Data Visualization elements).
@@ -72,7 +72,7 @@ Compiles UI topology, routing, and data visualization dashboards.
 
 Follow these steps to set up, configure, and boot the system locally.
 
-### 1. Clone the Codebase
+### 1.Clone the Codebase
 Clone the project repository to your local machine:
 ```bash
 git clone https://github.com/Empire-SK/BuildX-Bootcamp.git
