@@ -111,14 +111,14 @@ export default function UsersPage() {
     }
   };
 
-  // Changing a locked coding tier moves which submissions count toward the
+  // Changing a coding level changes which days (and coding answers) count toward the
   // student's score, so confirm before applying it.
   const handleCodingDifficultyChange = async (userId, newDifficulty) => {
     if (!newDifficulty) return;
     const target = users.find(u => u._id === userId);
     if (!confirm(
-      `Change coding tier for ${target?.name || target?.email || "this student"} to ${newDifficulty.toUpperCase()}?\n\n` +
-      `Their ${newDifficulty} submissions become the scored ones and enter the review queue. Points from their previous tier are removed.`
+      `Change coding level for ${target?.name || target?.email || "this student"} to ${newDifficulty.toUpperCase()}?\n\n` +
+      `They will see the ${newDifficulty} coding days instead. Coding marks from days no longer meant for them are removed from their total.`
     )) return;
 
     try {
@@ -296,10 +296,10 @@ export default function UsersPage() {
                       <select
                         value={u.codingDifficulty || ""}
                         onChange={(e) => handleCodingDifficultyChange(u._id, e.target.value)}
-                        title="Locked coding tier — only this tier is reviewed and scored"
+                        title="Coding level — decides which coding days the student sees"
                         className="font-mono text-[10px] text-black/40 dark:text-white/40 bg-transparent border-none outline-none appearance-none cursor-pointer p-0 -ml-1 focus:ring-0 mt-0.5"
                       >
-                        <option value="">— (Tier not chosen)</option>
+                        <option value="">— (Level not chosen)</option>
                         <option value="beginner">CODE: BEGINNER</option>
                         <option value="intermediate">CODE: INTERMEDIATE</option>
                         <option value="advanced">CODE: ADVANCED</option>

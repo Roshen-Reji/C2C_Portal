@@ -62,6 +62,7 @@ export default function CodingSubmissionsPage() {
           userName: sub.userName,
           studentDepartment: sub.studentDepartment,
           studentYear: sub.studentYear,
+          studentCodingLevel: sub.studentCodingLevel,
           days: new Map(),
         });
       }
@@ -90,7 +91,11 @@ export default function CodingSubmissionsPage() {
       .sort((a, b) => a.userName.localeCompare(b.userName));
   }, [filteredSubmissions]);
 
-  const handleReview = async (submissionId, points) => {
+  const handleReview = async (submissionId, points, maxPoints) => {
+    if (points === "" || isNaN(points) || points < 0 || points > maxPoints) {
+      alert(`Enter a mark between 0 and ${maxPoints}.`);
+      return;
+    }
     try {
       await reviewSubmission({ submissionId, pointsAwarded: points });
       setSuccessId(submissionId);
@@ -102,7 +107,7 @@ export default function CodingSubmissionsPage() {
 
   const pendingCount = submissions.filter(s => !s.status || s.status === "Pending Review").length;
   const reviewedCount = submissions.filter(s => s.status === "Reviewed").length;
-  const scoredCount = submissions.filter(s => s.isScored).length;
+  const pointsAwardedTotal = submissions.reduce((acc, s) => acc + (s.status === "Reviewed" ? (s.pointsAwarded || 0) : 0), 0);
 
   if (currentUser === undefined) return null;
 
@@ -120,7 +125,7 @@ export default function CodingSubmissionsPage() {
           Coding Round Reviews
         </h1>
         <p className="font-mono text-xs text-black/50 dark:text-white/50 mt-1">
-          Review student coding submissions and assign points per question.
+          Mark each answer out of the question&apos;s max points. Marks are added to the student&apos;s total and the leaderboard.
         </p>
       </div>
 
@@ -135,8 +140,8 @@ export default function CodingSubmissionsPage() {
           <p className="font-mono text-2xl font-bold text-green-600 dark:text-green-400">{reviewedCount}</p>
         </div>
         <div className="border border-black/[0.06] dark:border-white/[0.06] rounded-xl p-4 bg-[#F8F9FA] dark:bg-[#111111]">
-          <p className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-1" title="Counts toward the student's total points — independent of review status. A submission can be pending AND count toward score.">COUNTS_TOWARD_SCORE</p>
-          <p className="font-mono text-2xl font-bold text-blue-600 dark:text-blue-400">{scoredCount}</p>
+          <p className="font-mono text-[9px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase mb-1">POINTS_AWARDED</p>
+          <p className="font-mono text-2xl font-bold text-blue-600 dark:text-blue-400">{pointsAwardedTotal}</p>
         </div>
       </div>
 
@@ -204,7 +209,7 @@ export default function CodingSubmissionsPage() {
                     <div className="text-left">
                       <p className="font-mono text-sm font-bold text-black dark:text-white">{userData.userName}</p>
                       <p className="font-mono text-[10px] text-black/40 dark:text-white/40">
-                        {userData.studentDepartment} • {userData.studentYear} • {totalSubs} submissions
+                        {userData.studentDepartment} • {userData.studentYear}{userData.studentCodingLevel ? ` • ${userData.studentCodingLevel}` : ""} • {totalSubs} submissions
                       </p>
                     </div>
                   </div>
@@ -237,8 +242,8 @@ export default function CodingSubmissionsPage() {
                         {userData.days.map(dayData => {
                           const dayKey = `${userData.userId}-${dayData.dayId}`;
                           const isDayExpanded = expandedDay === dayKey;
-                          const scoredSubs = dayData.submissions.filter(s => s.isScored);
-                          const unscoredSubs = dayData.submissions.filter(s => !s.isScored);
+                          const scoredSubs = dayData.submissions;
+                          const maxForDay = scoredSubs.reduce((acc, s) => acc + (s.questionMaxPoints || 0), 0);
                           const totalAwarded = scoredSubs.reduce((acc, s) => acc + (s.pointsAwarded || 0), 0);
                           const allReviewed = scoredSubs.every(s => s.status === "Reviewed");
 
@@ -253,13 +258,13 @@ export default function CodingSubmissionsPage() {
                                   <span className="font-mono text-[9px] tracking-[0.2em] text-black/30 dark:text-white/30 uppercase">{dayData.weekTitle} {"//"}</span>
                                   <span className="font-mono text-xs font-bold text-black dark:text-white">{dayData.dayTitle}</span>
                                   <span className="font-mono text-[9px] text-black/40 dark:text-white/40">
-                                    ({scoredSubs.length} scored, {unscoredSubs.length} practice)
+                                    ({scoredSubs.length} answer{scoredSubs.length === 1 ? "" : "s"})
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-3">
                                   {scoredSubs.length > 0 && (
                                     <span className={`font-mono text-[10px] font-bold ${allReviewed ? "text-green-600 dark:text-green-400" : "text-amber-600 dark:text-amber-400"}`}>
-                                      {totalAwarded} pts
+                                      {totalAwarded} / {maxForDay} pts
                                     </span>
                                   )}
                                   <svg
@@ -285,7 +290,6 @@ export default function CodingSubmissionsPage() {
                                       {/* Scored submissions */}
                                       {scoredSubs.length > 0 && (
                                         <div>
-                                          <p className="font-mono text-[8px] tracking-[0.3em] text-emerald-600 dark:text-emerald-400 uppercase mb-2 font-bold">SCORED_TIER ({scoredSubs[0].difficulty.toUpperCase()})</p>
                                           {scoredSubs.sort((a, b) => (a.questionTitle || "").localeCompare(b.questionTitle || "")).map(sub => (
                                             <div key={sub._id} className={`border rounded-lg p-4 mb-2 ${sub.status === "Reviewed" ? "border-green-200 dark:border-green-800/30 bg-green-50/50 dark:bg-green-900/10" : "border-amber-200 dark:border-amber-800/30 bg-amber-50/50 dark:bg-amber-900/10"}`}>
                                               <div className="flex items-start justify-between mb-2">
@@ -299,8 +303,19 @@ export default function CodingSubmissionsPage() {
                                                   {sub.status || "PENDING_REVIEW"}
                                                 </span>
                                               </div>
+                                              {/* Question */}
+                                              <details className="mb-2">
+                                                <summary className="font-mono text-[9px] text-black/50 dark:text-white/50 cursor-pointer hover:text-black dark:hover:text-white uppercase tracking-wider">
+                                                  VIEW_QUESTION
+                                                </summary>
+                                                <div className="mt-2 p-3 rounded-lg bg-black/[0.03] dark:bg-white/[0.03] font-mono text-xs text-black/70 dark:text-white/70 whitespace-pre-wrap">
+                                                  {sub.questionDescription}
+                                                  {sub.questionSampleInput && `\n\nSample input:\n${sub.questionSampleInput}`}
+                                                  {sub.questionSampleOutput && `\n\nSample output:\n${sub.questionSampleOutput}`}
+                                                </div>
+                                              </details>
                                               {/* Code preview */}
-                                              <details className="mb-3">
+                                              <details className="mb-3" open={sub.status !== "Reviewed"}>
                                                 <summary className="font-mono text-[9px] text-black/50 dark:text-white/50 cursor-pointer hover:text-black dark:hover:text-white uppercase tracking-wider">
                                                   VIEW_CODE
                                                 </summary>
@@ -322,7 +337,7 @@ export default function CodingSubmissionsPage() {
                                                   className="w-20 font-mono text-xs border border-black/[0.12] dark:border-white/[0.12] rounded px-2 py-1.5 bg-white dark:bg-[#0a0a0a] text-black dark:text-white outline-none focus:border-black dark:focus:border-white"
                                                 />
                                                 <button
-                                                  onClick={() => handleReview(sub._id, scores[sub._id] !== undefined ? scores[sub._id] : (sub.pointsAwarded || 0))}
+                                                  onClick={() => handleReview(sub._id, scores[sub._id] !== undefined ? scores[sub._id] : (sub.pointsAwarded ?? ""), sub.questionMaxPoints)}
                                                   className={`font-mono text-[9px] uppercase tracking-wider px-3 py-1.5 rounded transition-colors ${successId === sub._id ? "bg-green-600 text-white" : "bg-black dark:bg-white text-white dark:text-black hover:bg-black/80 dark:hover:bg-white/80"}`}
                                                 >
                                                   {successId === sub._id ? "✓ SAVED" : sub.status === "Reviewed" ? "UPDATE" : "ASSIGN"}

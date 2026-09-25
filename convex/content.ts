@@ -2,7 +2,7 @@ import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
 import { auth } from "./auth";
-import { attendancePointsForDay, quizPointsForDay } from "./points";
+import { attendancePointsForDay, quizPointsForDay, codingLevelMatches, viewingCodingLevelOf, dayCountsForStudent } from "./points";
 
 // Middleware to check admin status
 async function checkAdmin(ctx: any) {
@@ -47,7 +47,7 @@ export const getDays = query({
                            (effectiveDepartment && day.targetDepartments.includes(effectiveDepartment));
           const yearMatch = effectiveYear === "ALL" || !day.targetYears || day.targetYears.length === 0 || 
                             (effectiveYear && day.targetYears.includes(effectiveYear));
-          return depMatch && yearMatch;
+          return depMatch && yearMatch && codingLevelMatches(day, viewingCodingLevelOf(user));
         });
       }
 
@@ -102,7 +102,7 @@ export const getNextIncompleteDay = query({
                          (effectiveDepartment && day.targetDepartments.includes(effectiveDepartment));
         const yearMatch = effectiveYear === "ALL" || !day.targetYears || day.targetYears.length === 0 || 
                           (effectiveYear && day.targetYears.includes(effectiveYear));
-        return depMatch && yearMatch;
+        return depMatch && yearMatch && codingLevelMatches(day, viewingCodingLevelOf(user));
       });
     }
 
@@ -161,6 +161,7 @@ export const createDay = mutation({
     order: v.number(),
     targetDepartments: v.optional(v.array(v.string())),
     targetYears: v.optional(v.array(v.string())),
+    targetCodingLevels: v.optional(v.array(v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")))),
   },
   handler: async (ctx, args) => {
     await checkAdmin(ctx);
@@ -248,6 +249,7 @@ export const updateDay = mutation({
     descriptiveQuestions: v.optional(v.array(v.string())),
     targetDepartments: v.optional(v.array(v.string())),
     targetYears: v.optional(v.array(v.string())),
+    targetCodingLevels: v.optional(v.array(v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")))),
   },
   handler: async (ctx, args) => {
     await checkAdmin(ctx);
@@ -352,7 +354,7 @@ export const getMyProgress = query({
                          (effectiveDepartment && day.targetDepartments.includes(effectiveDepartment));
         const yearMatch = !day.targetYears || day.targetYears.length === 0 || 
                           (user.year && day.targetYears.includes(user.year));
-        return depMatch && yearMatch;
+        return depMatch && yearMatch && codingLevelMatches(day, user.codingDifficulty);
       });
     }
     
@@ -474,9 +476,9 @@ export const saveQuizResult = mutation({
     // A day targeting other departments/years is practice only: no points and
     // no attendance. Marking attendance while skipping the award (as this did)
     // left the student with attendance recorded but nothing earned.
-    const isBrowsingDept = day.targetDepartments && day.targetDepartments.length > 0 && currentUser?.department && !day.targetDepartments.includes(currentUser.department);
-    const isBrowsingYear = day.targetYears && day.targetYears.length > 0 && currentUser?.year && !day.targetYears.includes(currentUser.year);
-    const isBrowsing = isBrowsingDept || isBrowsingYear;
+    // Browsing = the day isn't meant for this student's own department, year
+    // or coding level.
+    const isBrowsing = !dayCountsForStudent(day, currentUser);
 
     const shouldMarkAttendance = day.attendanceEnabled === true && !isBrowsing && (!existing || !existing.attendanceMarked);
     const attendancePts = shouldMarkAttendance ? attendancePointsForDay(day) : 0;
@@ -725,9 +727,7 @@ export const submitQuizAnswer = mutation({
       // the award left students with attendance recorded but zero points,
       // and permanently suppressed the award on any later legitimate attempt
       // (attendanceToAdd is only non-zero the first time).
-      const isBrowsingDept = day?.targetDepartments && day.targetDepartments.length > 0 && user?.department && !day.targetDepartments.includes(user.department);
-      const isBrowsingYear = day?.targetYears && day.targetYears.length > 0 && user?.year && !day.targetYears.includes(user.year);
-      const isBrowsing = isBrowsingDept || isBrowsingYear;
+      const isBrowsing = !dayCountsForStudent(day, user);
 
       // Auto-mark attendance if the day has attendance enabled and ANY one quiz is done
       const shouldMarkAttendance = day?.attendanceEnabled === true && !isBrowsing;

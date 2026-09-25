@@ -25,11 +25,14 @@ export default defineSchema({
     viewingDepartment: v.optional(v.string()),
     year: v.optional(v.string()),
     viewingYear: v.optional(v.string()),
-    // The coding difficulty tier this student locked in the first time they
-    // opened any coding round. Permanent for the student (like department):
-    // it decides which tier is scored, reviewed by staff and worth points.
-    // Other tiers stay open for practice but never score. Admin-overridable.
+    // The coding level this student picks once, alongside department/year,
+    // when they first open the roadmap. Like year, it decides which days they
+    // see: a day with targetCodingLevels is only shown to students at one of
+    // those levels. Permanent for the student; admin-overridable.
     codingDifficulty: v.optional(v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced"))),
+    // Browse mode for coding levels, like viewingYear: a level or "ALL".
+    // Only changes what the student sees; scoring always uses codingDifficulty.
+    viewingCodingLevel: v.optional(v.string()),
   }).index("by_email", ["email"]).index("by_participantId", ["participantId"]).index("by_assignedVolunteerId", ["assignedVolunteerId"]),
 
   weeks: defineTable({
@@ -74,6 +77,9 @@ export default defineSchema({
     descriptiveQuestions: v.optional(v.array(v.string())),
     targetDepartments: v.optional(v.array(v.string())),
     targetYears: v.optional(v.array(v.string())),
+    // Coding levels this day is for. Empty/unset = every level. Works like
+    // targetYears: students only see days that match their codingDifficulty.
+    targetCodingLevels: v.optional(v.array(v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")))),
     deleted: v.boolean(),
   }).index("by_weekId", ["weekId"]).index("by_order", ["order"]),
 
@@ -198,7 +204,9 @@ export default defineSchema({
 
   codingQuestions: defineTable({
     dayId: v.id("days"),
-    difficulty: v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")),
+    // Legacy: questions used to be split into tiers inside one day. New
+    // questions leave this unset — the day itself targets a coding level.
+    difficulty: v.optional(v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced"))),
     title: v.string(),
     description: v.string(),
     sampleInput: v.optional(v.string()),
@@ -219,7 +227,7 @@ export default defineSchema({
     userId: v.id("users"),
     dayId: v.id("days"),
     questionId: v.id("codingQuestions"),
-    difficulty: v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced")),
+    difficulty: v.optional(v.union(v.literal("beginner"), v.literal("intermediate"), v.literal("advanced"))),
     code: v.string(),
     language: v.string(),
     submittedAt: v.number(),
@@ -232,6 +240,30 @@ export default defineSchema({
     .index("by_userId_and_dayId", ["userId", "dayId"])
     .index("by_userId_and_questionId", ["userId", "questionId"])
     .index("by_dayId", ["dayId"]),
+
+  // One row per student per coding day, created when they first open the
+  // round. Anchors the round timer on the server (like quizState's
+  // currentQuestionStartTime) so refreshing or leaving never resets it.
+  codingAttempts: defineTable({
+    userId: v.id("users"),
+    dayId: v.id("days"),
+    startedAt: v.number(),
+  }).index("by_userId_and_dayId", ["userId", "dayId"]),
+
+  // Autosaved work-in-progress code. Private to the student: reviewers only
+  // ever see codingSubmissions. When a timed round ends, drafts are
+  // submitted automatically (see coding.finalizeTimedRound).
+  codingDrafts: defineTable({
+    userId: v.id("users"),
+    dayId: v.id("days"),
+    questionId: v.id("codingQuestions"),
+    code: v.string(),
+    language: v.string(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId_and_dayId", ["userId", "dayId"])
+    .index("by_userId_and_questionId", ["userId", "questionId"])
+    .index("by_questionId", ["questionId"]),
 
   codingFeedback: defineTable({
     userId: v.id("users"),

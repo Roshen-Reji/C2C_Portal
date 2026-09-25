@@ -39,6 +39,7 @@ function ProfileContent() {
   const [isSaving, setIsSaving] = useState(false);
   const [viewingDepartmentInput, setViewingDepartmentInput] = useState("");
   const [viewingYearInput, setViewingYearInput] = useState("");
+  const [viewingLevelInput, setViewingLevelInput] = useState("");
   const [isSettingViewingMode, setIsSettingViewingMode] = useState(false);
 
   // Password Reset States
@@ -58,6 +59,7 @@ function ProfileContent() {
     if (user.year) setYear(user.year);
     if (user.viewingDepartment) setViewingDepartmentInput(user.viewingDepartment);
     if (user.viewingYear) setViewingYearInput(user.viewingYear);
+    if (user.viewingCodingLevel) setViewingLevelInput(user.viewingCodingLevel);
   }
 
   const handleSaveProfile = async (e) => {
@@ -258,7 +260,7 @@ function ProfileContent() {
             <div className="border border-black/10 dark:border-white/10 rounded-2xl p-6 relative overflow-hidden">
               <div className="absolute top-0 right-0 p-4">
                 <span className="font-mono text-[8px] tracking-widest uppercase border border-blue-200 dark:border-blue-800/30 bg-blue-50 dark:bg-blue-900/10 text-blue-600 dark:text-blue-400 px-2 py-1 rounded">
-                  {(user.viewingDepartment && user.viewingDepartment !== user.department) || (user.viewingYear && user.viewingYear !== user.year) ? "ACTIVE" : "INACTIVE"}
+                  {(user.viewingDepartment && user.viewingDepartment !== user.department) || (user.viewingYear && user.viewingYear !== user.year) || (user.viewingCodingLevel && user.viewingCodingLevel !== user.codingDifficulty) ? "ACTIVE" : "INACTIVE"}
                 </span>
               </div>
               <h3 className="font-bold flex items-center gap-2 mb-2 text-sm">
@@ -266,7 +268,7 @@ function ProfileContent() {
                 Browse Mode
               </h3>
               <p className="text-xs text-black/50 dark:text-white/50 mb-6 max-w-sm">
-                Explore content from other departments and years. While browsing, you will not earn any points.
+                Explore content and practice coding questions from other departments, years and coding levels. Nothing you do while browsing earns points or is sent for review.
               </p>
               
               <div className="flex flex-col gap-4 max-w-sm">
@@ -294,6 +296,19 @@ function ProfileContent() {
                     ))}
                   </select>
                 </div>
+                {user.codingDifficulty && (
+                  <select
+                    value={viewingLevelInput}
+                    onChange={e => setViewingLevelInput(e.target.value)}
+                    className="w-full bg-transparent border border-black/10 dark:border-white/10 rounded-lg px-4 py-2.5 text-sm focus:border-black/30 dark:focus:border-white/30 outline-none appearance-none"
+                  >
+                    <option value="" className="dark:bg-[#111]">Home coding level ({user.codingDifficulty})</option>
+                    <option value="ALL" className="dark:bg-[#111]">All Coding Levels</option>
+                    {["beginner", "intermediate", "advanced"].filter(l => l !== user.codingDifficulty).map(l => (
+                      <option key={l} value={l} className="dark:bg-[#111]">{l.charAt(0).toUpperCase() + l.slice(1)}</option>
+                    ))}
+                  </select>
+                )}
                 <div className="flex gap-2 w-full">
                   <button
                     onClick={async () => {
@@ -301,7 +316,8 @@ function ProfileContent() {
                       try {
                         await setViewingMode({ 
                           department: viewingDepartmentInput === "" ? null : viewingDepartmentInput,
-                          year: viewingYearInput === "" ? null : viewingYearInput
+                          year: viewingYearInput === "" ? null : viewingYearInput,
+                          codingLevel: viewingLevelInput === "" ? null : viewingLevelInput,
                         });
                       } catch (e) {
                         console.error(e);
@@ -310,20 +326,21 @@ function ProfileContent() {
                         setIsSettingViewingMode(false);
                       }
                     }}
-                    disabled={isSettingViewingMode || (viewingDepartmentInput === (user.viewingDepartment || "") && viewingYearInput === (user.viewingYear || ""))}
+                    disabled={isSettingViewingMode || (viewingDepartmentInput === (user.viewingDepartment || "") && viewingYearInput === (user.viewingYear || "") && viewingLevelInput === (user.viewingCodingLevel || ""))}
                     className="flex-1 bg-black/5 dark:bg-white/5 text-black dark:text-white px-4 py-2.5 rounded-lg font-mono text-[10px] uppercase tracking-wider hover:bg-black/10 dark:hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                   >
                     {isSettingViewingMode ? "APPLYING..." : "APPLY"}
                   </button>
                   
-                  {((user.viewingDepartment && user.viewingDepartment !== user.department) || (user.viewingYear && user.viewingYear !== user.year)) && (
+                  {((user.viewingDepartment && user.viewingDepartment !== user.department) || (user.viewingYear && user.viewingYear !== user.year) || (user.viewingCodingLevel && user.viewingCodingLevel !== user.codingDifficulty)) && (
                     <button
                       onClick={async () => {
                         setIsSettingViewingMode(true);
                         try {
-                          await setViewingMode({ department: null, year: null });
+                          await setViewingMode({ department: null, year: null, codingLevel: null });
                           setViewingDepartmentInput("");
                           setViewingYearInput("");
+                          setViewingLevelInput("");
                         } catch (e) {
                           console.error(e);
                           alert("Failed to exit browse mode.");

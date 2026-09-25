@@ -295,7 +295,7 @@ export default function DayViewerPage() {
                       Coding Practice Round →
                     </p>
                     <p className="font-mono text-[11px] text-black/50 dark:text-white/50 mt-0.5">
-                      Preview student coding challenges and AI evaluation.
+                      Preview the coding questions students see.
                     </p>
                   </div>
                 </div>

@@ -172,7 +172,8 @@ export const backfillCodingDifficulty = mutation({
       const source = scored.length > 0
         ? scored.sort((a, b) => a.submittedAt - b.submittedAt)[0]
         : subs.sort((a, b) => a.submittedAt - b.submittedAt)[0];
-      if (!source) continue;
+      // Answers from level-targeted days carry no tier to adopt.
+      if (!source || !source.difficulty) continue;
 
       const tier = source.difficulty;
       let pointsDelta = 0;
