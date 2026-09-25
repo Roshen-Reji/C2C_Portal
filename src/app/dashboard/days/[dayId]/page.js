@@ -89,6 +89,7 @@ export default function DayViewerPage() {
   const submission = useQuery(api.submissions.getSubmission, { dayId });
   const descriptiveSubmission = useQuery(api.submissions.getDescriptiveSubmission, { dayId });
   const nextIncompleteDayId = useQuery(api.content.getNextIncompleteDay, { dayId });
+  const codingConfig = useQuery(api.coding.getCodingConfig, { dayId });
   
   const submitTask = useMutation(api.submissions.submitTask);
   const submitDayFeedback = useMutation(api.content.submitDayFeedback);
@@ -154,7 +155,8 @@ export default function DayViewerPage() {
   const isLateGrace = day.deadlineAt && day.lateDeadlineAt && now > day.deadlineAt && now <= day.lateDeadlineAt;
   const isBrowsing = 
     (user?.viewingDepartment && user.viewingDepartment !== user.department) || 
-    (user?.viewingYear && user.viewingYear !== user.year);
+    (user?.viewingYear && user.viewingYear !== user.year) ||
+    (user?.viewingCodingLevel && user.viewingCodingLevel !== user.codingDifficulty);
   
   const videoId = getYouTubeId(day.videoUrl);
   
@@ -400,20 +402,27 @@ export default function DayViewerPage() {
                         CODING_ROUND {day.codingPointsTotal ? `// ${day.codingPointsTotal} PTS` : ""}
                       </p>
                       <span className="font-mono text-[8px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold">
-                        SCORED
+                        {isBrowsing ? "PRACTICE" : "SCORED"}
                       </span>
                     </div>
                     <p className="font-mono text-sm font-bold uppercase tracking-wider text-black dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                      Coding Challenge Round →
+                      Attempt Coding Questions →
                     </p>
                     <p className="font-mono text-[11px] text-black/50 dark:text-white/50 mt-0.5">
-                      Choose a difficulty tier. Your first attempt is scored — admin reviews and assigns points.
+                      {isBrowsing
+                        ? "Browse mode: practice the questions freely. Your answers here are not scored or reviewed."
+                        : "Each question has its own max points. A volunteer reviews your code and awards the marks."}
                     </p>
+                    {codingConfig?.timerEnabled && codingConfig?.timerDuration && (
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-red-600 dark:text-red-400 mt-1">
+                        {Math.round(codingConfig.timerDuration / 60)} MIN TIME LIMIT • STARTS WHEN YOU OPEN THE ROUND AND KEEPS RUNNING IF YOU LEAVE
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="font-mono text-[10px] uppercase tracking-wider px-3.5 py-1.5 rounded-lg bg-black dark:bg-white text-white dark:text-black group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                    ENTER_ROUND
+                    START_CODING
                   </span>
                 </div>
               </Link>

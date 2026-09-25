@@ -42,7 +42,7 @@ export default function DayEditor({ dayId, onClose }) {
     isLiveSession: false,
     unlockAtStr: "", deadlineAtStr: "", lateDeadlineAtStr: "",
     quizPointsOnTime: "", taskPointsOnTime: 0, taskPointsLate: 0, order: 0,
-    targetDepartments: [], targetYears: []
+    targetDepartments: [], targetYears: [], targetCodingLevels: []
   });
   const [sections, setSections] = useState([]);
   const [references, setReferences] = useState([]);
@@ -59,7 +59,6 @@ export default function DayEditor({ dayId, onClose }) {
   const [attendancePoints, setAttendancePoints] = useState(5);
   const [attendanceFeedbackQuestion, setAttendanceFeedbackQuestion] = useState("Share your thoughts on today's session to mark your attendance.");
   const [codingEnabled, setCodingEnabled] = useState(false);
-  const [codingPointsTotal, setCodingPointsTotal] = useState(0);
   const [isOpeningCoding, setIsOpeningCoding] = useState(false);
   const router = useRouter();
 
@@ -84,7 +83,8 @@ export default function DayEditor({ dayId, onClose }) {
         taskPointsLate: day.taskPointsLate || 0,
         order: day.order || 0,
         targetDepartments: day.targetDepartments || [],
-        targetYears: day.targetYears || []
+        targetYears: day.targetYears || [],
+        targetCodingLevels: day.targetCodingLevels || []
       });
       setReferences(day.references || []);
       setDescriptiveQuestions(day.descriptiveQuestions || []);
@@ -95,7 +95,6 @@ export default function DayEditor({ dayId, onClose }) {
       setAttendancePoints(day.attendancePoints !== undefined ? day.attendancePoints : 5);
       setAttendanceFeedbackQuestion(day.attendanceFeedbackQuestion || "Share your thoughts on today's session to mark your attendance.");
       setCodingEnabled(day.codingEnabled || false);
-      setCodingPointsTotal(day.codingPointsTotal || 0);
     }
   }, [day]);
 
@@ -146,6 +145,7 @@ export default function DayEditor({ dayId, onClose }) {
         order: parseInt(formData.order) || 0,
         targetDepartments: formData.targetDepartments,
         targetYears: formData.targetYears,
+        targetCodingLevels: formData.targetCodingLevels,
         references: references.filter(r => r.trim() !== ""),
         descriptiveQuestions: descriptiveQuestions.filter(q => q.trim() !== ""),
         feedbackEnabled,
@@ -155,7 +155,6 @@ export default function DayEditor({ dayId, onClose }) {
         attendancePoints: attendanceEnabled ? Math.max(0, parseInt(attendancePoints) || 0) : undefined,
         attendanceFeedbackQuestion: attendanceEnabled ? attendanceFeedbackQuestion : undefined,
         codingEnabled,
-        codingPointsTotal: codingEnabled ? Math.max(0, parseInt(codingPointsTotal) || 0) : undefined,
       };
       await updateDay({ dayId, ...payload });
       await upsertQuiz({ 
@@ -178,11 +177,6 @@ export default function DayEditor({ dayId, onClose }) {
   const handleManageCodingQuestions = async () => {
     if (!codingEnabled) {
       alert("Please enable the coding round toggle first.");
-      return;
-    }
-    const pointsNum = parseInt(codingPointsTotal);
-    if (isNaN(pointsNum) || pointsNum <= 0) {
-      alert("Please enter a valid Total Coding Points value (greater than 0) before managing questions.");
       return;
     }
 
@@ -251,7 +245,7 @@ export default function DayEditor({ dayId, onClose }) {
           <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mt-0.5">Leave blank to make this day visible to everyone.</p>
         </div>
         
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div>
             <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-2">TARGET_DEPARTMENTS</label>
             <div className="flex flex-wrap gap-2">
@@ -284,6 +278,24 @@ export default function DayEditor({ dayId, onClose }) {
                   }`}
                 >
                   {yr}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-2">TARGET_CODING_LEVELS</label>
+            <div className="flex flex-wrap gap-2">
+              {["beginner", "intermediate", "advanced"].map(level => (
+                <button
+                  key={level}
+                  onClick={() => toggleTarget("targetCodingLevels", level)}
+                  className={`font-mono text-xs uppercase px-3 py-1.5 rounded-lg border transition-colors ${
+                    (formData.targetCodingLevels || []).includes(level)
+                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black" 
+                      : "border-black/10 text-black/60 hover:bg-black/5 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/5"
+                  }`}
+                >
+                  {level}
                 </button>
               ))}
             </div>
@@ -826,7 +838,7 @@ export default function DayEditor({ dayId, onClose }) {
         <div className="flex items-center justify-between mb-3">
           <div>
             <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">CODING_ROUND</p>
-            <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mt-0.5">Enable coding practice challenges for this day (Beginner, Intermediate, Advanced)</p>
+            <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mt-0.5">Add coding questions to this day. Volunteers mark each answer out of its max points.</p>
           </div>
           <button
             type="button"
@@ -843,29 +855,11 @@ export default function DayEditor({ dayId, onClose }) {
         {codingEnabled && (
           <div className="mt-4 pt-4 border-t border-black/[0.06] dark:border-white/[0.06] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1">
-                  TOTAL_CODING_POINTS (MAX FOR DAY)
-                </label>
-                <p className="font-mono text-[9px] text-black/50 dark:text-white/50">
-                  Fixed maximum score allocated for this day&apos;s coding round.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min="0"
-                  max="1000"
-                  value={codingPointsTotal}
-                  onChange={(e) => setCodingPointsTotal(e.target.value)}
-                  className="w-24 border border-black/[0.12] dark:border-white/[0.12] rounded-lg px-3 py-1.5 font-mono text-xs text-center bg-white dark:bg-[#151515] text-black dark:text-white outline-none focus:border-black dark:focus:border-white"
-                />
-                <span className="font-mono text-[10px] uppercase text-black/40 dark:text-white/40">PTS</span>
-              </div>
-            </div>
-            <div className="flex items-center justify-between pt-2 border-t border-black/[0.04] dark:border-white/[0.04]">
               <p className="font-mono text-[9px] text-black/50 dark:text-white/50">
-                Configure timer and add challenges per difficulty tier.
+                {(formData.targetCodingLevels || []).length > 0
+                  ? `Only ${formData.targetCodingLevels.join(" / ")} students see this day.`
+                  : "Tip: pick TARGET_CODING_LEVELS above so only students at that level see this day."}
+                {" "}Each question has its own max points ({day?.codingPointsTotal || 0} PTS total).
               </p>
               <button
                 type="button"
