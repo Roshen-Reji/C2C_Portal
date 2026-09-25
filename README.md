@@ -6,7 +6,7 @@ The platform is engineered using a robust technical stack:
 - **Next.js 14 (App Router)** // Primary Cognitive Interface
 - **Convex** // Real-time Synchronization & Data Architecture
 - **@convex-dev/auth** // Secure, Role-Based Access Control
-- **Tailwind v4 & Framer Motion** // High-Fidelity UI & Telemetry Animations
+- **Tailwind v4 & Framer Motion** //High-Fidelity UI & Telemetry Animations
 ---
 
 ## ⚙️ SYSTEM ROLES & ACCESS HIERARCHY
