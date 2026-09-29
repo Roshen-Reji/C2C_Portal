@@ -304,6 +304,70 @@ export const listCodingSubmissionsAdmin = query({
  * points and only the difference from any earlier mark is applied to the
  * student's totalPoints, so re-marking never double counts.
  */
+/**
+ * Admin: wipe one student's coding round for one day so they can redo it.
+ *
+ * Deletes every answer they have for the day (scored and practice), their
+ * drafts, their timer start and any AI feedback. Marks already given on
+ * scored answers are taken back off totalPoints in the same transaction.
+ * The leaderboard/profile views sum from codingSubmissions, so removing the
+ * rows removes the marks there too.
+ */
+export const resetStudentCodingRound = mutation({
+  args: {
+    userId: v.id("users"),
+    dayId: v.id("days"),
+  },
+  handler: async (ctx, args) => {
+    await checkAdmin(ctx);
+
+    const student = await ctx.db.get(args.userId);
+    if (!student) throw new Error("Student not found");
+
+    const subs = await ctx.db
+      .query("codingSubmissions")
+      .withIndex("by_userId_and_dayId", (q) => q.eq("userId", args.userId).eq("dayId", args.dayId))
+      .collect();
+
+    let pointsRemoved = 0;
+    for (const sub of subs) {
+      // Only scored answers ever added to totalPoints (see reviewCodingSubmission).
+      if (sub.isScored && (sub.pointsAwarded ?? 0) > 0) {
+        pointsRemoved += sub.pointsAwarded ?? 0;
+      }
+      await ctx.db.delete(sub._id);
+    }
+
+    const drafts = await ctx.db
+      .query("codingDrafts")
+      .withIndex("by_userId_and_dayId", (q) => q.eq("userId", args.userId).eq("dayId", args.dayId))
+      .collect();
+    for (const draft of drafts) await ctx.db.delete(draft._id);
+
+    // Removing the attempt restarts the timer on their next open. A finalize
+    // job already scheduled for the old attempt finds no attempt and no-ops.
+    const attempts = await ctx.db
+      .query("codingAttempts")
+      .withIndex("by_userId_and_dayId", (q) => q.eq("userId", args.userId).eq("dayId", args.dayId))
+      .collect();
+    for (const attempt of attempts) await ctx.db.delete(attempt._id);
+
+    const feedback = await ctx.db
+      .query("codingFeedback")
+      .withIndex("by_userId_and_dayId", (q) => q.eq("userId", args.userId).eq("dayId", args.dayId))
+      .collect();
+    for (const f of feedback) await ctx.db.delete(f._id);
+
+    if (pointsRemoved > 0) {
+      await ctx.db.patch(args.userId, {
+        totalPoints: Math.max(0, (student.totalPoints || 0) - pointsRemoved),
+      });
+    }
+
+    return { deletedAnswers: subs.length, pointsRemoved };
+  },
+});
+
 export const reviewCodingSubmission = mutation({
   args: {
     submissionId: v.id("codingSubmissions"),

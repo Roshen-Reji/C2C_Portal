@@ -10,6 +10,8 @@ export default function CodingSubmissionsPage() {
   const submissionsResult = useQuery(api.coding.listCodingSubmissionsAdmin);
   const submissions = useMemo(() => submissionsResult || [], [submissionsResult]);
   const reviewSubmission = useMutation(api.coding.reviewCodingSubmission);
+  const resetCodingRound = useMutation(api.coding.resetStudentCodingRound);
+  const [resettingKey, setResettingKey] = useState(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [weekFilter, setWeekFilter] = useState("All");
@@ -102,6 +104,36 @@ export default function CodingSubmissionsPage() {
       setTimeout(() => setSuccessId(null), 2000);
     } catch (err) {
       alert("Failed: " + err.message);
+    }
+  };
+
+  // Admin only: delete a student's answers for one day so they can redo it.
+  // Any marks already given for that day come off their total points.
+  const handleResetRound = async (userData, dayData) => {
+    const awarded = dayData.submissions.reduce((acc, s) => acc + (s.isScored ? (s.pointsAwarded || 0) : 0), 0);
+    const message = [
+      `Delete ${userData.userName}'s coding answers for "${dayData.dayTitle}"?`,
+      "",
+      "• All their answers, drafts and their timer for this day will be deleted.",
+      awarded > 0
+        ? `• ${awarded} point(s) already awarded will be REMOVED from their total.`
+        : "• No points have been awarded yet, so their total is unchanged.",
+      "• They can then redo this coding round from scratch.",
+      "",
+      "This cannot be undone.",
+    ].join("\n");
+    if (!confirm(message)) return;
+
+    const key = `${userData.userId}-${dayData.dayId}`;
+    setResettingKey(key);
+    try {
+      const res = await resetCodingRound({ userId: userData.userId, dayId: dayData.dayId });
+      setExpandedDay(null);
+      alert(`Deleted ${res.deletedAnswers} answer(s)` + (res.pointsRemoved > 0 ? ` and removed ${res.pointsRemoved} point(s).` : "."));
+    } catch (err) {
+      alert("Failed to delete: " + err.message);
+    } finally {
+      setResettingKey(null);
     }
   };
 
@@ -287,6 +319,22 @@ export default function CodingSubmissionsPage() {
                                     className="overflow-hidden"
                                   >
                                     <div className="px-5 pl-14 pb-4 space-y-3">
+                                      {currentUser?.role === "admin" && (
+                                        <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-red-200 dark:border-red-800/30 bg-red-50/50 dark:bg-red-900/10">
+                                          <p className="font-mono text-[10px] text-red-700/80 dark:text-red-400/80">
+                                            Delete these answers so the student can redo this day&apos;s coding round.
+                                            {totalAwarded > 0 && ` ${totalAwarded} awarded point(s) will be removed from their total.`}
+                                          </p>
+                                          <button
+                                            type="button"
+                                            onClick={() => handleResetRound(userData, dayData)}
+                                            disabled={resettingKey === dayKey}
+                                            className="shrink-0 font-mono text-[9px] uppercase tracking-wider px-3 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white transition-colors disabled:opacity-50"
+                                          >
+                                            {resettingKey === dayKey ? "DELETING..." : "DELETE_&_ALLOW_REDO"}
+                                          </button>
+                                        </div>
+                                      )}
                                       {/* Scored submissions */}
                                       {scoredSubs.length > 0 && (
                                         <div>
