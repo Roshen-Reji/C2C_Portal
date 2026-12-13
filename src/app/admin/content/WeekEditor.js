@@ -37,18 +37,21 @@ export default function WeekEditor({ weekId, onClose }) {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      await updateWeek({ 
-        weekId, 
+      const nextUnlockAt = toTimestamp(formData.unlockAtStr);
+      const nextDeadlineAt = toTimestamp(formData.deadlineAtStr);
+
+      await updateWeek({
+        weekId,
         title: formData.title,
         description: formData.description,
-        unlockAt: toTimestamp(formData.unlockAtStr),
-        deadlineAt: toTimestamp(formData.deadlineAtStr)
+        unlockAt: nextUnlockAt !== null ? nextUnlockAt : week.unlockAt !== undefined ? null : undefined,
+        deadlineAt: nextDeadlineAt !== null ? nextDeadlineAt : week.deadlineAt !== undefined ? null : undefined,
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (e) {
       console.error(e);
-      alert("Failed to save week.");
+      alert("Failed to save week: " + (e?.message || "Unknown error"));
     } finally {
       setIsSaving(false);
     }

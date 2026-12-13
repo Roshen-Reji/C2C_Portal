@@ -34,6 +34,7 @@ function ContentPageContent() {
   const [selectedDepartmentFilter, setSelectedDepartmentFilter] = useState("ALL");
   const [selectedYearFilter, setSelectedYearFilter] = useState("ALL");
   const [selectedCodingFilter, setSelectedCodingFilter] = useState("ALL");
+  const [isCreatingDay, setIsCreatingDay] = useState(false);
   const [now] = useState(() => Date.now());
   
   const targetDay = useQuery(api.content.getDay, dayIdParam ? { dayId: dayIdParam } : "skip");
@@ -55,7 +56,6 @@ function ContentPageContent() {
   }, [targetDay, dayIdParam]);
   
   const rawDays = useQuery(api.content.getDays, { weekId: selectedWeek === null ? undefined : selectedWeek });
-  const days = rawDays || [];
   const reorderDays = useMutation(api.content.reorderDays);
 
   const [localDays, setLocalDays] = useState([]);
@@ -83,36 +83,56 @@ function ContentPageContent() {
     }
   };
 
+  const filteredDays = localDays.filter((day) => {
+    if (
+      selectedDepartmentFilter === "GLOBAL" ||
+      selectedYearFilter === "GLOBAL" ||
+      selectedCodingFilter === "GLOBAL"
+    ) {
+      return (
+        !day.targetDepartments?.length &&
+        !day.targetYears?.length &&
+        !day.targetCodingLevels?.length
+      );
+    }
+    let matchDept = true;
+    let matchYear = true;
+    let matchCoding = true;
+    if (selectedDepartmentFilter !== "ALL") {
+      matchDept = day.targetDepartments?.includes(selectedDepartmentFilter);
+    }
+    if (selectedYearFilter !== "ALL") {
+      matchYear = day.targetYears?.includes(selectedYearFilter);
+    }
+    if (selectedCodingFilter !== "ALL") {
+      matchCoding = day.targetCodingLevels?.includes(selectedCodingFilter);
+    }
+    return matchDept && matchYear && matchCoding;
+  });
+
   const handleCreateDay = async () => {
-    if (!selectedWeek) return;
+    if (!selectedWeek || isCreatingDay) return;
+    setIsCreatingDay(true);
     try {
       const isSpecificDept = ["CSE", "EC", "EEE"].includes(selectedDepartmentFilter);
       const isSpecificYear = ["1st Year", "2nd Year", "3rd Year", "4th Year"].includes(selectedYearFilter);
       const isSpecificCoding = ["beginner", "intermediate", "advanced"].includes(selectedCodingFilter);
-      
-      const filteredCount = localDays.filter(day => {
-        if (selectedDepartmentFilter === "GLOBAL" || selectedYearFilter === "GLOBAL" || selectedCodingFilter === "GLOBAL") {
-          return (!day.targetDepartments?.length && !day.targetYears?.length && !day.targetCodingLevels?.length);
-        }
-        let matchDept = true;
-        let matchYear = true;
-        let matchCoding = true;
-        if (isSpecificDept) matchDept = day.targetDepartments?.includes(selectedDepartmentFilter);
-        if (isSpecificYear) matchYear = day.targetYears?.includes(selectedYearFilter);
-        if (isSpecificCoding) matchCoding = day.targetCodingLevels?.includes(selectedCodingFilter);
-        return matchDept && matchYear && matchCoding;
-      }).length;
-      
-      await createDay({ 
-        weekId: selectedWeek, 
-        title: "New Day", 
-        order: filteredCount + 1,
+
+      const nextOrder =
+        filteredDays.reduce((max, d) => Math.max(max, d.order || 0), 0) + 1;
+
+      await createDay({
+        weekId: selectedWeek,
+        title: "New Day",
+        order: nextOrder,
         targetDepartments: isSpecificDept ? [selectedDepartmentFilter] : undefined,
         targetYears: isSpecificYear ? [selectedYearFilter] : undefined,
         targetCodingLevels: isSpecificCoding ? [selectedCodingFilter] : undefined,
       });
     } catch (err) {
       alert("Failed to create day: " + err.message);
+    } finally {
+      setIsCreatingDay(false);
     }
   };
 
@@ -237,7 +257,7 @@ function ContentPageContent() {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-4">
               <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">DAY_NODES</p>
-              {selectedWeek && !editingDayId && (
+              {selectedWeek && !editingDayId && !editingWeekId && (
                 <div className="flex flex-wrap gap-4">
                   <div className="flex gap-1 bg-black/5 dark:bg-white/5 p-1 rounded-lg">
                     {["ALL", "GLOBAL", "CSE", "EC", "EEE"].map(f => (
@@ -287,15 +307,16 @@ function ContentPageContent() {
                 </div>
               )}
             </div>
-            {selectedWeek && !editingDayId && (
+            {selectedWeek && !editingDayId && !editingWeekId && (
               <button
                 onClick={handleCreateDay}
-                className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider px-3 py-2 rounded-lg border border-black/[0.12] dark:border-white/[0.12] hover:bg-black dark:hover:bg-white hover:text-white dark:hover:text-black hover:border-black dark:hover:border-white transition-all"
+                disabled={isCreatingDay}
+                className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider px-3 py-2 rounded-lg border border-black/[0.12] dark:border-white/[0.12] hover:bg-black dark:hover:bg-white hover:text-white dark:hover:text-black hover:border-black dark:hover:border-white transition-all disabled:opacity-50"
               >
                 <svg className="w-3 h-3" viewBox="0 0 16 16" fill="none">
                   <path d="M8 2v12M2 8h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
                 </svg>
-                ADD_DAY
+                {isCreatingDay ? "ADDING..." : "ADD_DAY"}
               </button>
             )}
           </div>
@@ -310,18 +331,7 @@ function ContentPageContent() {
             <DayEditor dayId={editingDayId} onClose={() => { setEditingDayId(null); router.replace("/admin/content"); }} />
           ) : (
             <div className="space-y-2">
-              {localDays.filter(day => {
-                if (selectedDepartmentFilter === "GLOBAL" || selectedYearFilter === "GLOBAL" || selectedCodingFilter === "GLOBAL") {
-                  return (!day.targetDepartments?.length && !day.targetYears?.length && !day.targetCodingLevels?.length);
-                }
-                let matchDept = true;
-                let matchYear = true;
-                let matchCoding = true;
-                if (selectedDepartmentFilter !== "ALL") matchDept = day.targetDepartments?.includes(selectedDepartmentFilter);
-                if (selectedYearFilter !== "ALL") matchYear = day.targetYears?.includes(selectedYearFilter);
-                if (selectedCodingFilter !== "ALL") matchCoding = day.targetCodingLevels?.includes(selectedCodingFilter);
-                return matchDept && matchYear && matchCoding;
-              }).map((day, idx) => {
+              {filteredDays.map((day, idx) => {
                 const { isLockedAfter, isLateGrace, effectiveLockAt } = getDayDeadlineState(day, now);
                 return (
                 <div
@@ -370,7 +380,7 @@ function ContentPageContent() {
                 </div>
                 );
               })}
-              {days.length === 0 && (
+              {filteredDays.length === 0 && (
                 <div className="py-10 text-center border border-dashed border-black/10 dark:border-white/10 rounded-xl">
                   <p className="font-mono text-[10px] tracking-widest text-black/25 dark:text-white/25 uppercase">NO_DAYS // ADD ABOVE</p>
                 </div>

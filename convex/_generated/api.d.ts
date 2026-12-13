@@ -11,6 +11,7 @@
 import type * as auth from "../auth.js";
 import type * as coding from "../coding.js";
 import type * as content from "../content.js";
+import type * as deadlines from "../deadlines.js";
 import type * as fixPhase3Quizzes from "../fixPhase3Quizzes.js";
 import type * as geminiEval from "../geminiEval.js";
 import type * as http from "../http.js";
@@ -32,6 +33,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   coding: typeof coding;
   content: typeof content;
+  deadlines: typeof deadlines;
   fixPhase3Quizzes: typeof fixPhase3Quizzes;
   geminiEval: typeof geminiEval;
   http: typeof http;
