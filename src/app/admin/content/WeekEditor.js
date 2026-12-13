@@ -4,17 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-
-const toDatetimeLocal = (timestamp) => {
-  if (!timestamp) return "";
-  const d = new Date(timestamp);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-};
-
-const toTimestamp = (datetimeLocal) => {
-  if (!datetimeLocal) return undefined;
-  return new Date(datetimeLocal).getTime();
-};
+import { toDatetimeLocal, toTimestamp } from "../../../lib/time";
 
 export default function WeekEditor({ weekId, onClose }) {
   const weeks = useQuery(api.content.getWeeks);
@@ -108,11 +98,21 @@ export default function WeekEditor({ weekId, onClose }) {
       {/* Access Control */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
         <div>
-          <label className={labelClass}>UNLOCK_AT (START DATE)</label>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className={labelClass + " mb-0"}>UNLOCK_AT (START DATE)</label>
+            {formData.unlockAtStr && (
+              <button type="button" onClick={() => setFormData({ ...formData, unlockAtStr: "" })} className="font-mono text-[8px] uppercase text-black/40 dark:text-white/40 hover:text-red-500">CLEAR</button>
+            )}
+          </div>
           <input type="datetime-local" value={formData.unlockAtStr} onChange={e => setFormData({...formData, unlockAtStr: e.target.value})} className={fieldClass} />
         </div>
         <div>
-          <label className={labelClass}>DEADLINE_AT (END DATE)</label>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className={labelClass + " mb-0"}>DEADLINE_AT (END DATE)</label>
+            {formData.deadlineAtStr && (
+              <button type="button" onClick={() => setFormData({ ...formData, deadlineAtStr: "" })} className="font-mono text-[8px] uppercase text-black/40 dark:text-white/40 hover:text-red-500">CLEAR</button>
+            )}
+          </div>
           <input type="datetime-local" value={formData.deadlineAtStr} onChange={e => setFormData({...formData, deadlineAtStr: e.target.value})} className={fieldClass} />
         </div>
       </div>

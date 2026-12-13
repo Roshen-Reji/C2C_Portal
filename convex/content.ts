@@ -1,8 +1,15 @@
-import { query, mutation } from "./_generated/server";
+import { query, mutation, action } from "./_generated/server";
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
 import { auth } from "./auth";
 import { attendancePointsForDay, quizPointsForDay, codingLevelMatches, viewingCodingLevelOf, dayCountsForStudent } from "./points";
+import { isDaySubmissionLocked, validateDayDeadlines } from "./deadlines";
+
+// Returns the authoritative Convex server clock so client UIs do not rely on skewed local device clocks.
+export const getServerTime = action({
+  args: {},
+  handler: async () => Date.now(),
+});
 
 // Middleware to check admin status
 async function checkAdmin(ctx: any) {
@@ -176,12 +183,17 @@ export const updateWeek = mutation({
     description: v.optional(v.string()),
     status: v.optional(v.string()),
     order: v.optional(v.number()),
-    unlockAt: v.optional(v.number()),
-    deadlineAt: v.optional(v.number()),
+    unlockAt: v.optional(v.union(v.number(), v.null())),
+    deadlineAt: v.optional(v.union(v.number(), v.null())),
   },
   handler: async (ctx, args) => {
     await checkAdmin(ctx);
-    const { weekId, ...updates } = args;
+    const { weekId, ...rawUpdates } = args;
+    const updates: Record<string, unknown> = { ...rawUpdates };
+    // Map explicit nulls from the client back to undefined so ctx.db.patch unsets cleared fields.
+    for (const key of ["unlockAt", "deadlineAt"] as const) {
+      if (updates[key] === null) updates[key] = undefined;
+    }
     return await ctx.db.patch(weekId, updates);
   },
 });
@@ -229,18 +241,18 @@ export const updateDay = mutation({
     videoTitle: v.optional(v.string()),
     isLiveSession: v.optional(v.boolean()),
     googleMeetLink: v.optional(v.string()),
-    unlockAt: v.optional(v.number()),
-    deadlineAt: v.optional(v.number()),
-    lateDeadlineAt: v.optional(v.number()),
-    quizPointsOnTime: v.optional(v.number()),
+    unlockAt: v.optional(v.union(v.number(), v.null())),
+    deadlineAt: v.optional(v.union(v.number(), v.null())),
+    lateDeadlineAt: v.optional(v.union(v.number(), v.null())),
+    quizPointsOnTime: v.optional(v.union(v.number(), v.null())),
     taskPointsOnTime: v.optional(v.number()),
     taskPointsLate: v.optional(v.number()),
     feedbackEnabled: v.optional(v.boolean()),
     attendanceEnabled: v.optional(v.boolean()),
-    attendancePoints: v.optional(v.number()),
-    attendanceFeedbackQuestion: v.optional(v.string()),
+    attendancePoints: v.optional(v.union(v.number(), v.null())),
+    attendanceFeedbackQuestion: v.optional(v.union(v.string(), v.null())),
     starRatingEnabled: v.optional(v.boolean()),
-    feedbackQuestion: v.optional(v.string()),
+    feedbackQuestion: v.optional(v.union(v.string(), v.null())),
     codingEnabled: v.optional(v.boolean()),
     codingPointsTotal: v.optional(v.number()),
     references: v.optional(v.array(v.string())),
@@ -253,7 +265,33 @@ export const updateDay = mutation({
   },
   handler: async (ctx, args) => {
     await checkAdmin(ctx);
-    const { dayId, ...updates } = args;
+    const { dayId, ...rawUpdates } = args;
+    const updates: Record<string, unknown> = { ...rawUpdates };
+    // Map explicit nulls from the client back to undefined so ctx.db.patch unsets cleared fields.
+    for (const key of [
+      "unlockAt",
+      "deadlineAt",
+      "lateDeadlineAt",
+      "quizPointsOnTime",
+      "attendancePoints",
+      "attendanceFeedbackQuestion",
+      "feedbackQuestion",
+    ] as const) {
+      if (updates[key] === null) updates[key] = undefined;
+    }
+
+    if ("deadlineAt" in updates || "lateDeadlineAt" in updates) {
+      const existing = await ctx.db.get(dayId);
+      const nextDeadlineAt =
+        "deadlineAt" in updates ? (updates.deadlineAt as number | undefined) : existing?.deadlineAt;
+      const nextLateDeadlineAt =
+        "lateDeadlineAt" in updates ? (updates.lateDeadlineAt as number | undefined) : existing?.lateDeadlineAt;
+      const deadlineError = validateDayDeadlines(nextDeadlineAt, nextLateDeadlineAt);
+      if (deadlineError) {
+        throw new Error(deadlineError);
+      }
+    }
+
     return await ctx.db.patch(dayId, updates);
   },
 });
@@ -415,7 +453,7 @@ export const getMyProgress = query({
 
     let activePendingTasksCount = 0;
     for (const day of unlockedDays) {
-      if (day.lateDeadlineAt && now > day.lateDeadlineAt) continue; // Locked, so not "active pending"
+      if (isDaySubmissionLocked(day, now)) continue; // Locked, so not "active pending"
       
       if (day.taskDescription) {
         const sub = mySubmissions.find(s => s.dayId === day._id);
@@ -547,8 +585,8 @@ export const startOrResumeQuiz = mutation({
     const isStaff = user?.role === "admin" || user?.role === "volunteer";
 
     // Enforce lock deadline for students
-    if (!isStaff && day.lateDeadlineAt && Date.now() > day.lateDeadlineAt) {
-      throw new Error("Quiz is locked. The late deadline has passed.");
+    if (!isStaff && isDaySubmissionLocked(day, Date.now())) {
+      throw new Error("Quiz is locked. The submission deadline has passed.");
     }
 
     // Validate the requested section actually has questions before creating
@@ -661,8 +699,8 @@ export const submitQuizAnswer = mutation({
     const isStaff = user?.role === "admin" || user?.role === "volunteer";
 
     // Enforce lock deadline for students
-    if (!isStaff && day?.lateDeadlineAt && Date.now() > day.lateDeadlineAt) {
-      throw new Error("Quiz is locked. The late deadline has passed.");
+    if (!isStaff && isDaySubmissionLocked(day, Date.now())) {
+      throw new Error("Quiz is locked. The submission deadline has passed.");
     }
 
     const state = existing.quizState;

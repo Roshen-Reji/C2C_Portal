@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import LinkifiedText from "@/components/LinkifiedText";
+import { useServerNow } from "@/lib/time";
+import { getDayDeadlineState } from "../../../../../convex/deadlines";
 
 function StarRating({ rating, onRate }) {
   return (
@@ -45,13 +47,13 @@ function getSubmissionErrorMessage(err) {
   return msg || "Failed to submit. Please try again.";
 }
 
-function CountdownTimer({ targetDate, label, isLate }) {
+function CountdownTimer({ targetDate, label, isLate, clientSkew = 0 }) {
   const [timeLeft, setTimeLeft] = useState("");
 
   useEffect(() => {
     if (!targetDate) return;
     const updateTimer = () => {
-      const now = Date.now();
+      const now = Date.now() - clientSkew;
       const diff = targetDate - now;
       if (diff <= 0) {
         setTimeLeft("00:00:00");
@@ -65,7 +67,7 @@ function CountdownTimer({ targetDate, label, isLate }) {
     updateTimer();
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
-  }, [targetDate]);
+  }, [targetDate, clientSkew]);
 
   if (!targetDate || !timeLeft) return null;
 
@@ -96,6 +98,7 @@ export default function DayViewerPage() {
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedbackResponse, setFeedbackResponse] = useState("");
   const [studentRating, setStudentRating] = useState(0);
+  const { now, clientSkew, isSynced } = useServerNow(1000);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -127,7 +130,7 @@ export default function DayViewerPage() {
 
 
 
-  if (day === undefined || quiz === undefined || submission === undefined) return (
+  if (day === undefined || quiz === undefined || submission === undefined || !isSynced) return (
     <div className="flex items-center justify-center min-h-[50vh]">
       <p className="font-mono text-[10px] tracking-widest text-black/25 dark:text-white/25 uppercase animate-pulse">LOADING_NODE...</p>
     </div>
@@ -138,12 +141,7 @@ export default function DayViewerPage() {
     </div>
   );
 
-  // eslint-disable-next-line react-hooks/purity
-  const now = Date.now();
-
-  const isLockedBefore = day.unlockAt && now < day.unlockAt;
-  const isLockedAfter = day.deadlineAt && now > day.deadlineAt && (!day.lateDeadlineAt || now > day.lateDeadlineAt);
-  const isLateGrace = day.deadlineAt && day.lateDeadlineAt && now > day.deadlineAt && now <= day.lateDeadlineAt;
+  const { isLockedBefore, isLockedAfter, isLateGrace } = getDayDeadlineState(day, now);
   
   const videoId = getYouTubeId(day.videoUrl);
   const sectionsToRender = quiz?.sections?.length > 0 
@@ -337,9 +335,9 @@ export default function DayViewerPage() {
                 {(!submission || submission.status === "Needs Revision") && !isLockedBefore && !isLockedAfter && (
                   <>
                     {!isLateGrace && day.deadlineAt ? (
-                      <CountdownTimer targetDate={day.deadlineAt} label="TIME_LEFT" isLate={false} />
+                      <CountdownTimer targetDate={day.deadlineAt} label="TIME_LEFT" isLate={false} clientSkew={clientSkew} />
                     ) : isLateGrace && day.lateDeadlineAt ? (
-                      <CountdownTimer targetDate={day.lateDeadlineAt} label="LATE_PERIOD" isLate={true} />
+                      <CountdownTimer targetDate={day.lateDeadlineAt} label="LATE_PERIOD" isLate={true} clientSkew={clientSkew} />
                     ) : null}
                   </>
                 )}

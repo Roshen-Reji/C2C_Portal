@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { motion, Reorder } from "framer-motion";
 import DayEditor from "./DayEditor";
 import WeekEditor from "./WeekEditor";
+import { getDayDeadlineState } from "../../../../convex/deadlines";
 
 /**
  * Purpose:
@@ -32,6 +33,8 @@ function ContentPageContent() {
   const [editingWeekId, setEditingWeekId] = useState(null);
   const [selectedDepartmentFilter, setSelectedDepartmentFilter] = useState("ALL");
   const [selectedYearFilter, setSelectedYearFilter] = useState("ALL");
+  const [selectedCodingFilter, setSelectedCodingFilter] = useState("ALL");
+  const [now] = useState(() => Date.now());
   
   const targetDay = useQuery(api.content.getDay, dayIdParam ? { dayId: dayIdParam } : "skip");
 
@@ -85,16 +88,19 @@ function ContentPageContent() {
     try {
       const isSpecificDept = ["CSE", "EC", "EEE"].includes(selectedDepartmentFilter);
       const isSpecificYear = ["1st Year", "2nd Year", "3rd Year", "4th Year"].includes(selectedYearFilter);
+      const isSpecificCoding = ["beginner", "intermediate", "advanced"].includes(selectedCodingFilter);
       
       const filteredCount = localDays.filter(day => {
-        if (selectedDepartmentFilter === "GLOBAL" || selectedYearFilter === "GLOBAL") {
-          return (!day.targetDepartments?.length && !day.targetYears?.length);
+        if (selectedDepartmentFilter === "GLOBAL" || selectedYearFilter === "GLOBAL" || selectedCodingFilter === "GLOBAL") {
+          return (!day.targetDepartments?.length && !day.targetYears?.length && !day.targetCodingLevels?.length);
         }
         let matchDept = true;
         let matchYear = true;
+        let matchCoding = true;
         if (isSpecificDept) matchDept = day.targetDepartments?.includes(selectedDepartmentFilter);
         if (isSpecificYear) matchYear = day.targetYears?.includes(selectedYearFilter);
-        return matchDept && matchYear;
+        if (isSpecificCoding) matchCoding = day.targetCodingLevels?.includes(selectedCodingFilter);
+        return matchDept && matchYear && matchCoding;
       }).length;
       
       await createDay({ 
@@ -102,7 +108,8 @@ function ContentPageContent() {
         title: "New Day", 
         order: filteredCount + 1,
         targetDepartments: isSpecificDept ? [selectedDepartmentFilter] : undefined,
-        targetYears: isSpecificYear ? [selectedYearFilter] : undefined
+        targetYears: isSpecificYear ? [selectedYearFilter] : undefined,
+        targetCodingLevels: isSpecificCoding ? [selectedCodingFilter] : undefined,
       });
     } catch (err) {
       alert("Failed to create day: " + err.message);
@@ -262,6 +269,21 @@ function ContentPageContent() {
                       </button>
                     ))}
                   </div>
+                  <div className="flex gap-1 bg-black/5 dark:bg-white/5 p-1 rounded-lg">
+                    {["ALL", "beginner", "intermediate", "advanced"].map(f => (
+                      <button
+                        key={f}
+                        onClick={() => setSelectedCodingFilter(f)}
+                        className={`font-mono text-[9px] uppercase px-2.5 py-1 rounded transition-colors ${
+                          selectedCodingFilter === f 
+                            ? "bg-black text-white dark:bg-white dark:text-black shadow-sm" 
+                            : "text-black/50 dark:text-white/50 hover:bg-black/10 dark:hover:bg-white/10"
+                        }`}
+                      >
+                        {f === "ALL" ? "ALL LEVELS" : f}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -289,15 +311,19 @@ function ContentPageContent() {
           ) : (
             <div className="space-y-2">
               {localDays.filter(day => {
-                if (selectedDepartmentFilter === "GLOBAL" || selectedYearFilter === "GLOBAL") {
-                  return (!day.targetDepartments?.length && !day.targetYears?.length);
+                if (selectedDepartmentFilter === "GLOBAL" || selectedYearFilter === "GLOBAL" || selectedCodingFilter === "GLOBAL") {
+                  return (!day.targetDepartments?.length && !day.targetYears?.length && !day.targetCodingLevels?.length);
                 }
                 let matchDept = true;
                 let matchYear = true;
+                let matchCoding = true;
                 if (selectedDepartmentFilter !== "ALL") matchDept = day.targetDepartments?.includes(selectedDepartmentFilter);
                 if (selectedYearFilter !== "ALL") matchYear = day.targetYears?.includes(selectedYearFilter);
-                return matchDept && matchYear;
-              }).map((day, idx) => (
+                if (selectedCodingFilter !== "ALL") matchCoding = day.targetCodingLevels?.includes(selectedCodingFilter);
+                return matchDept && matchYear && matchCoding;
+              }).map((day, idx) => {
+                const { isLockedAfter, isLateGrace, effectiveLockAt } = getDayDeadlineState(day, now);
+                return (
                 <div
                   key={day._id}
                   className="p-4 rounded-xl border border-black/[0.06] dark:border-white/[0.06] bg-[#F8F9FA] dark:bg-[#111111] flex justify-between items-center group hover:border-black/20 dark:hover:border-white/20 transition-all relative bg-white dark:bg-[#0a0a0a]"
@@ -321,6 +347,17 @@ function ContentPageContent() {
                         {day.targetCodingLevels?.map(l => (
                           <span key={l} className="px-1.5 py-0.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[8px] font-mono rounded uppercase tracking-widest">{l}</span>
                         ))}
+                        {effectiveLockAt && (
+                          <span className={`px-1.5 py-0.5 border text-[8px] font-mono rounded uppercase tracking-widest ${
+                            isLockedAfter
+                              ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20"
+                              : isLateGrace
+                              ? "bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20"
+                              : "bg-black/5 dark:bg-white/5 text-black/50 dark:text-white/50 border-black/10 dark:border-white/10"
+                          }`}>
+                            {isLockedAfter ? "CLOSED" : isLateGrace ? "LATE" : "DUE"}: {new Date(effectiveLockAt).toLocaleDateString('en-GB')}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -331,7 +368,8 @@ function ContentPageContent() {
                     EDIT
                   </button>
                 </div>
-              ))}
+                );
+              })}
               {days.length === 0 && (
                 <div className="py-10 text-center border border-dashed border-black/10 dark:border-white/10 rounded-xl">
                   <p className="font-mono text-[10px] tracking-widest text-black/25 dark:text-white/25 uppercase">NO_DAYS // ADD ABOVE</p>

@@ -7,6 +7,7 @@ import { Skeleton } from "../../../components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
 import LinkifiedText from "@/components/LinkifiedText";
 import { useState } from "react";
+import { useServerNow } from "@/lib/time";
 
 const CODING_LEVELS = [
   { id: "beginner", label: "Beginner" },
@@ -24,10 +25,7 @@ export default function RoadmapPage() {
   const [selectedYear, setSelectedYear] = useState("");
   const [selectedLevel, setSelectedLevel] = useState("");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
-  // Lazy initializer runs once on mount (outside the render body itself),
-  // which satisfies react-hooks/purity while still giving an approximate
-  // "now" for unlock-time comparisons, matching prior behavior.
-  const [now] = useState(() => Date.now());
+  const { now, isSynced } = useServerNow(30000);
 
   const isStudent = user && (!user.role || user.role === "student");
   const needsDeptYear = isStudent && (!user.department || !user.year);
@@ -64,7 +62,7 @@ export default function RoadmapPage() {
     }
   };
 
-  if (weeks === undefined || user === undefined) {
+  if (weeks === undefined || user === undefined || !isSynced) {
     return (
       <div className="max-w-4xl mx-auto space-y-6 pt-10">
         <Skeleton className="h-8 w-1/3 bg-black/5" />
@@ -253,7 +251,7 @@ export default function RoadmapPage() {
                 
                 {/* Days List */}
                 <div className="pl-8 md:pl-14">
-                  <WeekDays weekId={week._id} isWeekLocked={isWeekLocked} skipFetch={needsProfileSetup} />
+                  <WeekDays weekId={week._id} isWeekLocked={isWeekLocked} skipFetch={needsProfileSetup} now={now} />
                 </div>
               </motion.div>
             )})}
@@ -272,10 +270,8 @@ export default function RoadmapPage() {
   );
 }
 
-function WeekDays({ weekId, isWeekLocked, skipFetch }) {
+function WeekDays({ weekId, isWeekLocked, skipFetch, now }) {
   const days = useQuery(api.content.getDays, skipFetch ? "skip" : { weekId });
-  // Lazy initializer runs once on mount, satisfying react-hooks/purity.
-  const [now] = useState(() => Date.now());
 
   if (days === undefined) {
     return (
