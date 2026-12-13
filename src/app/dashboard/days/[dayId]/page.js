@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import LinkifiedText from "@/components/LinkifiedText";
+import { useServerNow } from "@/lib/time";
+import { getDayDeadlineState } from "../../../../../convex/deadlines";
 
 function StarRating({ rating, onRate }) {
   return (
@@ -45,13 +47,13 @@ function getSubmissionErrorMessage(err) {
   return msg || "Failed to submit. Please try again.";
 }
 
-function CountdownTimer({ targetDate, label, isLate }) {
+function CountdownTimer({ targetDate, label, isLate, clientSkew = 0 }) {
   const [timeLeft, setTimeLeft] = useState("");
 
   useEffect(() => {
     if (!targetDate) return;
     const updateTimer = () => {
-      const now = Date.now();
+      const now = Date.now() - clientSkew;
       const diff = targetDate - now;
       if (diff <= 0) {
         setTimeLeft("00:00:00");
@@ -65,7 +67,7 @@ function CountdownTimer({ targetDate, label, isLate }) {
     updateTimer();
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
-  }, [targetDate]);
+  }, [targetDate, clientSkew]);
 
   if (!targetDate || !timeLeft) return null;
 
@@ -106,6 +108,7 @@ export default function DayViewerPage() {
   const [attendanceError, setAttendanceError] = useState("");
   const [descriptiveAnswers, setDescriptiveAnswers] = useState({});
   const [descSubmitting, setDescSubmitting] = useState(false);
+  const { now, clientSkew, isSynced } = useServerNow(1000);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -137,7 +140,7 @@ export default function DayViewerPage() {
 
 
 
-  if (day === undefined || quiz === undefined || submission === undefined || nextIncompleteDayId === undefined) return (
+  if (day === undefined || quiz === undefined || submission === undefined || nextIncompleteDayId === undefined || !isSynced) return (
     <div className="flex items-center justify-center min-h-[50vh]">
       <p className="font-mono text-[10px] tracking-widest text-black/25 dark:text-white/25 uppercase animate-pulse">LOADING_NODE...</p>
     </div>
@@ -148,11 +151,7 @@ export default function DayViewerPage() {
     </div>
   );
 
-  // eslint-disable-next-line react-hooks/purity
-  const now = Date.now();
-  const isLockedBefore = day.unlockAt && now < day.unlockAt;
-  const isLockedAfter = day.deadlineAt && now > day.deadlineAt && (!day.lateDeadlineAt || now > day.lateDeadlineAt);
-  const isLateGrace = day.deadlineAt && day.lateDeadlineAt && now > day.deadlineAt && now <= day.lateDeadlineAt;
+  const { isLockedBefore, isLockedAfter, isLateGrace } = getDayDeadlineState(day, now);
   const isBrowsing = 
     (user?.viewingDepartment && user.viewingDepartment !== user.department) || 
     (user?.viewingYear && user.viewingYear !== user.year) ||
@@ -404,16 +403,23 @@ export default function DayViewerPage() {
                       <span className="font-mono text-[8px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold">
                         {isBrowsing ? "PRACTICE" : "SCORED"}
                       </span>
+                      {isLockedAfter && (
+                        <span className="font-mono text-[8px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-red-500/15 text-red-600 dark:text-red-400 font-bold">
+                          CLOSED
+                        </span>
+                      )}
                     </div>
                     <p className="font-mono text-sm font-bold uppercase tracking-wider text-black dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                      Attempt Coding Questions →
+                      {isLockedAfter ? "View Coding Round (Closed) →" : "Attempt Coding Questions →"}
                     </p>
                     <p className="font-mono text-[11px] text-black/50 dark:text-white/50 mt-0.5">
-                      {isBrowsing
+                      {isLockedAfter
+                        ? "The submission deadline for this coding round has passed. You can still view your answers."
+                        : isBrowsing
                         ? "Browse mode: practice the questions freely. Your answers here are not scored or reviewed."
                         : "Each question has its own max points. A volunteer reviews your code and awards the marks."}
                     </p>
-                    {codingConfig?.timerEnabled && codingConfig?.timerDuration && (
+                    {!isLockedAfter && codingConfig?.timerEnabled && codingConfig?.timerDuration && (
                       <p className="font-mono text-[10px] uppercase tracking-wider text-red-600 dark:text-red-400 mt-1">
                         {Math.round(codingConfig.timerDuration / 60)} MIN TIME LIMIT • STARTS WHEN YOU OPEN THE ROUND AND KEEPS RUNNING IF YOU LEAVE
                       </p>
@@ -421,8 +427,12 @@ export default function DayViewerPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono text-[10px] uppercase tracking-wider px-3.5 py-1.5 rounded-lg bg-black dark:bg-white text-white dark:text-black group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                    START_CODING
+                  <span className={`font-mono text-[10px] uppercase tracking-wider px-3.5 py-1.5 rounded-lg transition-colors ${
+                    isLockedAfter
+                      ? "bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
+                      : "bg-black dark:bg-white text-white dark:text-black group-hover:bg-emerald-600 group-hover:text-white"
+                  }`}>
+                    {isLockedAfter ? "SUBMISSIONS_CLOSED" : "START_CODING"}
                   </span>
                 </div>
               </Link>
@@ -642,9 +652,9 @@ export default function DayViewerPage() {
                 {(!submission || submission.status === "Needs Revision") && !isLockedBefore && !isLockedAfter && (
                   <>
                     {!isLateGrace && day.deadlineAt ? (
-                      <CountdownTimer targetDate={day.deadlineAt} label="TIME_LEFT" isLate={false} />
+                      <CountdownTimer targetDate={day.deadlineAt} label="TIME_LEFT" isLate={false} clientSkew={clientSkew} />
                     ) : isLateGrace && day.lateDeadlineAt ? (
-                      <CountdownTimer targetDate={day.lateDeadlineAt} label="LATE_PERIOD" isLate={true} />
+                      <CountdownTimer targetDate={day.lateDeadlineAt} label="LATE_PERIOD" isLate={true} clientSkew={clientSkew} />
                     ) : null}
                   </>
                 )}

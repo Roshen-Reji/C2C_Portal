@@ -6,17 +6,8 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { uploadQuizImage, deleteQuizImage } from "../../../lib/supabase";
-
-const toDatetimeLocal = (timestamp) => {
-  if (!timestamp) return "";
-  const d = new Date(timestamp);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-};
-
-const toTimestamp = (datetimeLocal) => {
-  if (!datetimeLocal) return undefined;
-  return new Date(datetimeLocal).getTime();
-};
+import { toDatetimeLocal, toTimestamp } from "../../../lib/time";
+import { getDayDeadlineState, validateDayDeadlines } from "../../../../convex/deadlines";
 
 /**
  * Purpose:
@@ -60,6 +51,7 @@ export default function DayEditor({ dayId, onClose }) {
   const [attendanceFeedbackQuestion, setAttendanceFeedbackQuestion] = useState("Share your thoughts on today's session to mark your attendance.");
   const [codingEnabled, setCodingEnabled] = useState(false);
   const [isOpeningCoding, setIsOpeningCoding] = useState(false);
+  const [now] = useState(() => Date.now());
   const router = useRouter();
 
   // Syncs local form fields from the day fetched via Convex query.
@@ -123,6 +115,14 @@ export default function DayEditor({ dayId, onClose }) {
   }, [quiz]);
 
   const handleSave = async () => {
+    const nextDeadlineAt = toTimestamp(formData.deadlineAtStr);
+    const nextLateDeadlineAt = toTimestamp(formData.lateDeadlineAtStr);
+    const deadlineError = validateDayDeadlines(nextDeadlineAt, nextLateDeadlineAt);
+    if (deadlineError) {
+      alert(deadlineError);
+      return false;
+    }
+
     setIsSaving(true);
     try {
       const payload = {
@@ -133,12 +133,12 @@ export default function DayEditor({ dayId, onClose }) {
         isLiveSession: formData.isLiveSession,
         taskDescription: formData.taskDescription,
         unlockAt: toTimestamp(formData.unlockAtStr),
-        deadlineAt: toTimestamp(formData.deadlineAtStr),
-        lateDeadlineAt: toTimestamp(formData.lateDeadlineAtStr),
-        // Empty field => undefined => scored at 1 point per correct answer.
+        deadlineAt: nextDeadlineAt,
+        lateDeadlineAt: nextLateDeadlineAt,
+        // Empty field => null => updateDay unsets it so scoring defaults to 1 pt/question.
         // An explicit 0 is preserved and means the quiz awards no points.
         quizPointsOnTime: String(formData.quizPointsOnTime).trim() === ""
-          ? undefined
+          ? null
           : Math.max(0, parseInt(formData.quizPointsOnTime) || 0),
         taskPointsOnTime: Math.max(0, parseInt(formData.taskPointsOnTime) || 0),
         taskPointsLate: Math.max(0, parseInt(formData.taskPointsLate) || 0),
@@ -150,10 +150,10 @@ export default function DayEditor({ dayId, onClose }) {
         descriptiveQuestions: descriptiveQuestions.filter(q => q.trim() !== ""),
         feedbackEnabled,
         starRatingEnabled,
-        feedbackQuestion: feedbackEnabled ? feedbackQuestion : undefined,
+        feedbackQuestion: feedbackEnabled ? feedbackQuestion : null,
         attendanceEnabled,
-        attendancePoints: attendanceEnabled ? Math.max(0, parseInt(attendancePoints) || 0) : undefined,
-        attendanceFeedbackQuestion: attendanceEnabled ? attendanceFeedbackQuestion : undefined,
+        attendancePoints: attendanceEnabled ? Math.max(0, parseInt(attendancePoints) || 0) : null,
+        attendanceFeedbackQuestion: attendanceEnabled ? attendanceFeedbackQuestion : null,
         codingEnabled,
       };
       await updateDay({ dayId, ...payload });
@@ -167,7 +167,7 @@ export default function DayEditor({ dayId, onClose }) {
       return true;
     } catch (e) {
       console.error(e);
-      alert("Failed to save.");
+      alert("Failed to save: " + (e?.message || "Unknown error"));
       return false;
     } finally {
       setIsSaving(false);
@@ -365,20 +365,82 @@ export default function DayEditor({ dayId, onClose }) {
       </div>
 
       {/* Access Control & Timing */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-        <div>
-          <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">UNLOCK_AT</label>
-          <input type="datetime-local" value={formData.unlockAtStr} onChange={e => setFormData({...formData, unlockAtStr: e.target.value})} className={fieldClass} />
-        </div>
-        <div>
-          <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">PROPER_DEADLINE</label>
-          <input type="datetime-local" value={formData.deadlineAtStr} onChange={e => setFormData({...formData, deadlineAtStr: e.target.value})} className={fieldClass} />
-        </div>
-        <div>
-          <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">LATE_LOCK_DEADLINE</label>
-          <input type="datetime-local" value={formData.lateDeadlineAtStr} onChange={e => setFormData({...formData, lateDeadlineAtStr: e.target.value})} className={fieldClass} />
-        </div>
-      </div>
+      {(() => {
+        const previewUnlock = toTimestamp(formData.unlockAtStr);
+        const previewDeadline = toTimestamp(formData.deadlineAtStr);
+        const previewLate = toTimestamp(formData.lateDeadlineAtStr);
+        const orderingError = validateDayDeadlines(previewDeadline, previewLate);
+        const previewState = getDayDeadlineState(
+          { unlockAt: previewUnlock, deadlineAt: previewDeadline, lateDeadlineAt: previewLate },
+          now
+        );
+        const statusText = orderingError
+          ? "INVALID_DEADLINES"
+          : previewState.isLockedBefore
+          ? "UPCOMING"
+          : previewState.isLockedAfter
+          ? "SUBMISSIONS_CLOSED"
+          : previewState.isLateGrace
+          ? "LATE_GRACE_OPEN"
+          : "OPEN";
+        const statusStyle = orderingError || previewState.isLockedAfter
+          ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
+          : previewState.isLateGrace || previewState.isLockedBefore
+          ? "border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-400"
+          : "border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400";
+
+        return (
+          <div className="mb-8">
+            <div className="flex items-center justify-between mb-2">
+              <p className="font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase">
+                ACCESS_CONTROL_&_DEADLINES
+              </p>
+              <span className={`font-mono text-[9px] uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${statusStyle}`}>
+                {statusText}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase">UNLOCK_AT</label>
+                  {formData.unlockAtStr && (
+                    <button type="button" onClick={() => setFormData({ ...formData, unlockAtStr: "" })} className="font-mono text-[8px] uppercase text-black/40 dark:text-white/40 hover:text-red-500">CLEAR</button>
+                  )}
+                </div>
+                <input type="datetime-local" value={formData.unlockAtStr} onChange={e => setFormData({...formData, unlockAtStr: e.target.value})} className={fieldClass} />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase">PROPER_DEADLINE</label>
+                  {formData.deadlineAtStr && (
+                    <button type="button" onClick={() => setFormData({ ...formData, deadlineAtStr: "" })} className="font-mono text-[8px] uppercase text-black/40 dark:text-white/40 hover:text-red-500">CLEAR</button>
+                  )}
+                </div>
+                <input type="datetime-local" value={formData.deadlineAtStr} onChange={e => setFormData({...formData, deadlineAtStr: e.target.value})} className={fieldClass} />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase">LATE_LOCK_DEADLINE</label>
+                  {formData.lateDeadlineAtStr && (
+                    <button type="button" onClick={() => setFormData({ ...formData, lateDeadlineAtStr: "" })} className="font-mono text-[8px] uppercase text-black/40 dark:text-white/40 hover:text-red-500">CLEAR</button>
+                  )}
+                </div>
+                <input type="datetime-local" value={formData.lateDeadlineAtStr} onChange={e => setFormData({...formData, lateDeadlineAtStr: e.target.value})} className={fieldClass} />
+              </div>
+            </div>
+            {orderingError && (
+              <p className="font-mono text-[10px] text-red-600 dark:text-red-400 mt-2">
+                ⚠ {orderingError} Clear or set a later date before saving.
+              </p>
+            )}
+            {!orderingError && previewState.isLockedAfter && (
+              <p className="font-mono text-[10px] text-amber-600 dark:text-amber-400 mt-2">
+                ⚠ This day&apos;s deadline is in the past — students will see submissions as closed for tasks, quizzes, and coding.
+              </p>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Scoring & Timing */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">

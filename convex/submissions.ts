@@ -2,6 +2,7 @@ import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { auth } from "./auth";
 import { attendancePointsForDay, dayCountsForStudent } from "./points";
+import { getDayDeadlineState } from "./deadlines";
 
 /**
  * Purpose: Middleware to enforce admin or volunteer roles for grading paths.
@@ -193,27 +194,22 @@ export const submitTask = mutation({
     if (!day) throw new Error("DAY_NOT_FOUND");
 
     const now = Date.now();
-
-    // "Late Submission" is enabled for a day if and only if a lateDeadlineAt window is configured.
-    // If it is not configured, late submissions are OFF and must be rejected outright once the
-    // proper deadline has passed — no submission record, no file/link save, no points of any kind.
-    const isPastDeadline = !!(day.deadlineAt && now > day.deadlineAt);
+    const { isLockedAfter, isPastProper, hasValidLate } = getDayDeadlineState(day, now);
 
     // Enforce lock BEFORE any read/write of the submissions or userProgress tables so that a
     // rejected submission never creates or mutates a DB record.
-    if (isPastDeadline) {
-      if (!day.lateDeadlineAt) {
-        // Late submission is disabled for this day: hard reject, no DB writes at all.
-        throw new Error("SUBMISSION_DEADLINE_PASSED");
-      } else if (now > day.lateDeadlineAt) {
-        // Late submission is enabled but even the late window has closed.
+    if (isLockedAfter) {
+      if (hasValidLate || (!day.deadlineAt && day.lateDeadlineAt != null)) {
+        // Late submission is enabled (or configured alone) and the late window has closed.
         throw new Error("SUBMISSIONS_PERMANENTLY_LOCKED");
       }
+      // Late submission is disabled for this day: hard reject, no DB writes at all.
+      throw new Error("SUBMISSION_DEADLINE_PASSED");
     }
 
     // Determine if late (past proper submission deadline). At this point we know we are either
     // before the deadline, or within a properly configured (and still open) late window.
-    const isLate = isPastDeadline;
+    const isLate = isPastProper;
     const hasTask = !!day.taskDescription;
     
     const currentUser = await ctx.db.get(userId);

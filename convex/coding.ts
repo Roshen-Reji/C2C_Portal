@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { auth } from "./auth";
 import { internal } from "./_generated/api";
 import { codingLevelMatches, dayCountsForStudent, viewingCodingLevelOf } from "./points";
+import { isDaySubmissionLocked } from "./deadlines";
 
 // Helper to check admin authorization
 async function checkAdmin(ctx: any) {
@@ -585,9 +586,9 @@ async function getAttempt(ctx: any, userId: any, dayId: any) {
     .first();
 }
 
-/** Same rule as quizzes: after the day's late deadline the round is locked. */
+/** Same rule as tasks and quizzes: lock once the day's effective deadline passes. */
 function dayIsLocked(day: any) {
-  return !!day?.lateDeadlineAt && Date.now() > day.lateDeadlineAt;
+  return isDaySubmissionLocked(day, Date.now());
 }
 
 /**
@@ -694,12 +695,13 @@ export const startOrResumeCodingRound = mutation({
       }
     }
 
+    const serverNow = Date.now();
     const endsAt = await roundEndsAt(ctx, args.dayId, attempt);
     return {
       endsAt,
-      serverNow: Date.now(),
-      locked: dayIsLocked(day),
-      timeUp: endsAt !== null && Date.now() > endsAt,
+      serverNow,
+      locked: isDaySubmissionLocked(day, serverNow),
+      timeUp: endsAt !== null && serverNow > endsAt,
     };
   },
 });

@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import LinkifiedText from "@/components/LinkifiedText";
+import { getDayDeadlineState } from "../../../../../../convex/deadlines";
 
 // Dynamically load Monaco Editor to prevent SSR issues in Next.js
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), { ssr: false });
@@ -44,7 +45,7 @@ function submitErrorMessage(err) {
   const msg = err?.message || "";
   if (msg.includes("CODING_ALREADY_REVIEWED")) return "This answer has already been marked and can no longer be changed.";
   if (msg.includes("CODING_TIME_UP")) return "Time is up for this coding round.";
-  if (msg.includes("CODING_LOCKED")) return "This coding round is locked. The late deadline has passed.";
+  if (msg.includes("CODING_LOCKED")) return "This coding round is locked because the submission deadline has passed.";
   if (msg.includes("CODING_DIFFICULTY_NOT_SET")) return "Pick your coding level on the roadmap first.";
   if (msg.includes("CODING_DAY_NOT_FOR_YOUR_LEVEL")) return "This day is not for your coding level.";
   return "Failed to submit your code. Please try again.";
@@ -63,6 +64,7 @@ export default function StudentCodingPage() {
   const params = useParams();
   const dayId = params.dayId;
 
+  const user = useQuery(api.users.current);
   const day = useQuery(api.content.getDay, { dayId });
   const questions = useQuery(api.coding.getCodingQuestionsForRound, { dayId });
   const existingSubmissions = useQuery(api.coding.getMyCodingSubmissions, { dayId });
@@ -86,6 +88,7 @@ export default function StudentCodingPage() {
 
   // Round timer, anchored on the server like the quiz timer.
   const [round, setRound] = useState(null); // { endsAt, locked, clientSkew }
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const [timeLeft, setTimeLeft] = useState(null);
   const [timeUp, setTimeUp] = useState(false);
   const [showTimeUpNotice, setShowTimeUpNotice] = useState(false);
@@ -112,11 +115,16 @@ export default function StudentCodingPage() {
   const langFor = (qId) => languages[qId] || "python";
   const codeFor = (qId) => (codes[qId] !== undefined ? codes[qId] : STARTER_TEMPLATES[langFor(qId)] || "");
 
+  const isStudentUser = !!user && (!user.role || user.role === "student");
+  const serverAdjustedNow = clockNow - (round?.clientSkew || 0);
+  const deadlineState = getDayDeadlineState(day, serverAdjustedNow);
+  const dayLocked = Boolean(isStudentUser && round && (day ? deadlineState.isLockedAfter : round.locked));
+
   const activeSubmission = activeQId ? submissionFor(activeQId) : undefined;
   const isReviewed = activeSubmission?.status === "Reviewed";
   const currentLang = activeQId ? langFor(activeQId) : "python";
   const currentCode = activeQId ? codeFor(activeQId) : "";
-  const roundClosed = timeUp || !!round?.locked;
+  const roundClosed = timeUp || dayLocked;
   const editorLocked = isReviewed || roundClosed;
 
   // True when the editor holds something different from what was submitted
@@ -136,11 +144,23 @@ export default function StudentCodingPage() {
       .then((res) => {
         if (!mounted || !res) return;
         setRound({ endsAt: res.endsAt, locked: res.locked, clientSkew: Date.now() - res.serverNow });
+        setClockNow(Date.now());
         if (res.timeUp) setTimeUp(true);
       })
-      .catch((err) => console.error(err));
+      .catch((err) => {
+        console.error(err);
+        if (mounted) {
+          setRound({ endsAt: null, locked: false, clientSkew: 0 });
+        }
+      });
     return () => { mounted = false; };
   }, [dayId, startOrResumeRound]);
+
+  // Keep server-aligned clock advancing so reactive day deadlines stay accurate while the editor is open.
+  useEffect(() => {
+    const interval = setInterval(() => setClockNow(Date.now()), 15000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Load each question's saved code once: the newer of its draft and its
   // submission. Later query updates never overwrite what is being typed.
@@ -572,7 +592,7 @@ export default function StudentCodingPage() {
         {round?.endsAt ? (
           <div
             className={`flex items-center gap-1.5 px-3 py-1 rounded-lg border font-mono text-xs font-bold tracking-wider shrink-0 ${
-              timeUp
+              timeUp || dayLocked
                 ? "border-black/20 dark:border-white/20 text-black/60 dark:text-white/60"
                 : timeLeft !== null && timeLeft < 300
                 ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 animate-pulse"
@@ -580,10 +600,12 @@ export default function StudentCodingPage() {
             }`}
             title="Round timer. It started when you first opened this round and keeps running if you leave."
           >
-            {timeUp ? "TIME_UP" : `TIME_LEFT ${formatTimer(timeLeft)}`}
+            {dayLocked ? "LOCKED" : timeUp ? "TIME_UP" : `TIME_LEFT ${formatTimer(timeLeft)}`}
           </div>
-        ) : round?.locked ? (
+        ) : dayLocked ? (
           <span className="font-mono text-[10px] uppercase tracking-wider text-red-600 dark:text-red-400 shrink-0">LOCKED</span>
+        ) : deadlineState.isLateGrace ? (
+          <span className="font-mono text-[10px] uppercase tracking-wider text-orange-600 dark:text-orange-400 shrink-0">LATE_PERIOD</span>
         ) : null}
       </header>
 
@@ -766,7 +788,11 @@ export default function StudentCodingPage() {
 
               {editorLocked ? (
                 <span className="font-mono text-[10px] uppercase tracking-wider text-[#858585] shrink-0">
-                  {isReviewed ? "MARKED • READ ONLY" : round?.locked ? "LOCKED • READ ONLY" : "TIME_UP • READ ONLY"}
+                  {isReviewed
+                    ? "MARKED • READ ONLY"
+                    : dayLocked
+                    ? `DEADLINE PASSED${deadlineState.effectiveLockAt ? ` (${new Date(deadlineState.effectiveLockAt).toLocaleDateString("en-GB")})` : ""} • READ ONLY`
+                    : "ROUND TIMER EXPIRED • READ ONLY"}
                 </span>
               ) : (
                 <div className="flex items-center gap-1.5 shrink-0">
