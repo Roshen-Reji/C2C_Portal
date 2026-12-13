@@ -114,7 +114,13 @@ export default function DayEditor({ dayId, onClose }) {
     }
   }, [quiz]);
 
+  const resolveNullableField = (nextValue, existingValue) => {
+    if (nextValue !== null && nextValue !== undefined) return nextValue;
+    return existingValue !== undefined ? null : undefined;
+  };
+
   const handleSave = async () => {
+    const nextUnlockAt = toTimestamp(formData.unlockAtStr);
     const nextDeadlineAt = toTimestamp(formData.deadlineAtStr);
     const nextLateDeadlineAt = toTimestamp(formData.lateDeadlineAtStr);
     const deadlineError = validateDayDeadlines(nextDeadlineAt, nextLateDeadlineAt);
@@ -125,6 +131,20 @@ export default function DayEditor({ dayId, onClose }) {
 
     setIsSaving(true);
     try {
+      const parsedQuizPoints = parseInt(formData.quizPointsOnTime, 10);
+      const rawQuizPoints =
+        String(formData.quizPointsOnTime).trim() === ""
+          ? null
+          : Math.max(0, Number.isFinite(parsedQuizPoints) ? parsedQuizPoints : 0);
+      const rawFeedbackQuestion = feedbackEnabled ? feedbackQuestion : null;
+      const parsedAttendancePoints = parseInt(attendancePoints, 10);
+      const rawAttendancePoints = attendanceEnabled
+        ? Math.max(0, Number.isFinite(parsedAttendancePoints) ? parsedAttendancePoints : 0)
+        : null;
+      const rawAttendanceFeedbackQuestion = attendanceEnabled
+        ? attendanceFeedbackQuestion
+        : null;
+
       const payload = {
         title: formData.title,
         description: formData.description,
@@ -132,17 +152,14 @@ export default function DayEditor({ dayId, onClose }) {
         googleMeetLink: formData.googleMeetLink,
         isLiveSession: formData.isLiveSession,
         taskDescription: formData.taskDescription,
-        unlockAt: toTimestamp(formData.unlockAtStr),
-        deadlineAt: nextDeadlineAt,
-        lateDeadlineAt: nextLateDeadlineAt,
-        // Empty field => null => updateDay unsets it so scoring defaults to 1 pt/question.
-        // An explicit 0 is preserved and means the quiz awards no points.
-        quizPointsOnTime: String(formData.quizPointsOnTime).trim() === ""
-          ? null
-          : Math.max(0, parseInt(formData.quizPointsOnTime) || 0),
-        taskPointsOnTime: Math.max(0, parseInt(formData.taskPointsOnTime) || 0),
-        taskPointsLate: Math.max(0, parseInt(formData.taskPointsLate) || 0),
-        order: parseInt(formData.order) || 0,
+        unlockAt: resolveNullableField(nextUnlockAt, day.unlockAt),
+        deadlineAt: resolveNullableField(nextDeadlineAt, day.deadlineAt),
+        lateDeadlineAt: resolveNullableField(nextLateDeadlineAt, day.lateDeadlineAt),
+        // Empty field => unset (1 pt/question). Explicit 0 => preserved as 0.
+        quizPointsOnTime: resolveNullableField(rawQuizPoints, day.quizPointsOnTime),
+        taskPointsOnTime: Math.max(0, parseInt(formData.taskPointsOnTime, 10) || 0),
+        taskPointsLate: Math.max(0, parseInt(formData.taskPointsLate, 10) || 0),
+        order: parseInt(formData.order, 10) || 0,
         targetDepartments: formData.targetDepartments,
         targetYears: formData.targetYears,
         targetCodingLevels: formData.targetCodingLevels,
@@ -150,17 +167,24 @@ export default function DayEditor({ dayId, onClose }) {
         descriptiveQuestions: descriptiveQuestions.filter(q => q.trim() !== ""),
         feedbackEnabled,
         starRatingEnabled,
-        feedbackQuestion: feedbackEnabled ? feedbackQuestion : null,
+        feedbackQuestion: resolveNullableField(rawFeedbackQuestion, day.feedbackQuestion),
         attendanceEnabled,
-        attendancePoints: attendanceEnabled ? Math.max(0, parseInt(attendancePoints) || 0) : null,
-        attendanceFeedbackQuestion: attendanceEnabled ? attendanceFeedbackQuestion : null,
+        attendancePoints: resolveNullableField(rawAttendancePoints, day.attendancePoints),
+        attendanceFeedbackQuestion: resolveNullableField(
+          rawAttendanceFeedbackQuestion,
+          day.attendanceFeedbackQuestion
+        ),
         codingEnabled,
       };
       await updateDay({ dayId, ...payload });
-      await upsertQuiz({ 
-        dayId, 
+      const parsedTimeLimit = parseInt(timeLimit, 10);
+      await upsertQuiz({
+        dayId,
         sections,
-        timeLimit: timeLimit ? parseInt(timeLimit) : undefined,
+        timeLimit:
+          String(timeLimit).trim() !== "" && Number.isFinite(parsedTimeLimit)
+            ? parsedTimeLimit
+            : undefined,
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -195,9 +219,6 @@ export default function DayEditor({ dayId, onClose }) {
       onClose();
     }
   };
-
-  const addQuestion = () =>
-    setQuestions([...questions, { question: "New Question", options: ["Option A", "Option B"], answerIndex: 0 }]);
 
   const toggleTarget = (field, value) => {
     setFormData(prev => {
