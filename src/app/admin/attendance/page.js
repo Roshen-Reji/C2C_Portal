@@ -4,6 +4,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useRef, useCallback } from "react";
+import { attendancePointsForDay } from "../../../../convex/points";
 
 // Simple fuzzy name matching - compares normalized names
 function fuzzyMatch(name1, name2) {
@@ -47,11 +48,17 @@ export default function AttendancePage() {
     selectedDayId ? { dayId: selectedDayId } : "skip"
   );
 
+  const currentUser = useQuery(api.users.current);
   const allUsers = useQuery(api.users.listUsers) || [];
   // Allow matching against all users (including admins/volunteers testing the feature)
   const students = allUsers;
   const markAttendance = useMutation(api.content.markAttendance);
   const markBulkAttendance = useMutation(api.content.markBulkAttendance);
+  const updateDay = useMutation(api.content.updateDay);
+  const recalculateAllPoints = useMutation(api.recalculatePoints.allPoints);
+
+  const [enablingAttendance, setEnablingAttendance] = useState(false);
+  const [enableError, setEnableError] = useState("");
 
   // Spreadsheet state
   const [sheetNames, setSheetNames] = useState([]);
@@ -67,6 +74,7 @@ export default function AttendancePage() {
   const handleWeekChange = (e) => {
     setSelectedWeekId(e.target.value || null);
     setSelectedDayId(null);
+    setEnableError("");
   };
 
   const handleDayChange = (e) => {
@@ -74,6 +82,7 @@ export default function AttendancePage() {
     setUploadStep("idle");
     setSheetNames([]);
     setMatchMap({});
+    setEnableError("");
   };
 
   const handleFileUpload = useCallback(async (e) => {
@@ -97,7 +106,7 @@ export default function AttendancePage() {
       // Try to find name column (first row as headers or first column)
       const headers = rows[0].map(h => String(h || "").toLowerCase().trim());
       let nameColIdx = headers.findIndex(h => h === "name" || h === "student name" || h === "student_name" || h === "full name" || h === "fullname");
-      
+
       let extractedNames;
       if (nameColIdx >= 0) {
         // Has header row — skip first row
@@ -164,12 +173,30 @@ export default function AttendancePage() {
     if (!searchTerm.trim()) return true;
     const term = searchTerm.toLowerCase();
     return (a.name || "").toLowerCase().includes(term) ||
-           (a.email || "").toLowerCase().includes(term) ||
-           (a.participantId || "").toLowerCase().includes(term);
+      (a.email || "").toLowerCase().includes(term) ||
+      (a.participantId || "").toLowerCase().includes(term);
   });
 
-  const attendanceDays = days.filter(d => d.attendanceEnabled && !d.deleted);
   const allDaysForUpload = days.filter(d => !d.deleted);
+  const selectedDay = allDaysForUpload.find(d => d._id === selectedDayId) || null;
+
+  const handleEnableAttendance = async () => {
+    if (!selectedDay) return;
+    setEnablingAttendance(true);
+    setEnableError("");
+    try {
+      await updateDay({
+        dayId: selectedDay._id,
+        attendanceEnabled: true,
+        attendancePoints: 5,
+      });
+      await recalculateAllPoints({});
+    } catch (err) {
+      setEnableError(err.message || "Failed to enable attendance points.");
+    } finally {
+      setEnablingAttendance(false);
+    }
+  };
 
   const markedCount = (attendanceData || []).filter(a => a.attendanceMarked).length;
   const totalCount = (attendanceData || []).length;
@@ -192,27 +219,30 @@ export default function AttendancePage() {
       {/* Tabs */}
       <div className="flex gap-1 mb-8 bg-black/[0.03] dark:bg-white/[0.03] rounded-lg p-1 border border-black/[0.06] dark:border-white/[0.06]">
         {[
-          { key: "overview", label: "DAY_OVERVIEW", icon: (
-            <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
-              <rect x="2" y="2" width="12" height="12" rx="2" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M5 8.5l2 2 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          )},
-          { key: "spreadsheet", label: "SPREADSHEET_UPLOAD", icon: (
-            <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
-              <path d="M3 2h7l3 3v9a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-              <path d="M5 9h6M5 11.5h4M10 2v3h3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
-          )},
+          {
+            key: "overview", label: "DAY_OVERVIEW", icon: (
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+                <rect x="2" y="2" width="12" height="12" rx="2" stroke="currentColor" strokeWidth="1.5" />
+                <path d="M5 8.5l2 2 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )
+          },
+          {
+            key: "spreadsheet", label: "SPREADSHEET_UPLOAD", icon: (
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+                <path d="M3 2h7l3 3v9a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+                <path d="M5 9h6M5 11.5h4M10 2v3h3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            )
+          },
         ].map(tab => (
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
-            className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-md font-mono text-[10px] uppercase tracking-wider font-bold transition-all ${
-              activeTab === tab.key
+            className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-md font-mono text-[10px] uppercase tracking-wider font-bold transition-all ${activeTab === tab.key
                 ? "bg-black dark:bg-white text-white dark:text-black shadow-sm"
                 : "text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5"
-            }`}
+              }`}
           >
             {tab.icon}
             {tab.label}
@@ -237,12 +267,40 @@ export default function AttendancePage() {
             <option value="">— Select a day —</option>
             {allDaysForUpload.map(d => (
               <option key={d._id} value={d._id}>
-                Day {d.order}: {d.title}
+                Day {d.order}: {d.title} • {d.attendanceEnabled ? `${attendancePointsForDay(d)} pts` : "Attendance OFF (0 pts)"}
               </option>
             ))}
           </select>
         </div>
       </div>
+
+      {selectedDay && !selectedDay.attendanceEnabled && (
+        <div className="mb-8 p-4 border border-amber-200 dark:border-amber-800/30 rounded-xl bg-amber-50/70 dark:bg-amber-900/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <p className="font-mono text-[10px] font-bold tracking-[0.2em] text-amber-700 dark:text-amber-500 uppercase mb-1">
+              ATTENDANCE_POINTS_DISABLED
+            </p>
+            <p className="font-mono text-xs text-amber-700/80 dark:text-amber-400/80">
+              Attendance points are currently disabled for this day (0 pts will be awarded).
+            </p>
+          </div>
+          {currentUser?.role === "admin" && (
+            <button
+              onClick={handleEnableAttendance}
+              disabled={enablingAttendance}
+              className="shrink-0 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-black font-mono text-[10px] font-bold uppercase tracking-wider rounded-lg transition-colors disabled:opacity-50"
+            >
+              {enablingAttendance ? "ENABLING..." : "ENABLE_5_PTS_&_RECALCULATE"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {enableError && (
+        <div className="mb-6 p-3 border border-red-200 dark:border-red-800/30 rounded-lg bg-red-50 dark:bg-red-900/10">
+          <p className="font-mono text-[10px] text-red-600 dark:text-red-400 uppercase tracking-wider">{enableError}</p>
+        </div>
+      )}
 
       <AnimatePresence mode="wait">
         {activeTab === "overview" ? (
@@ -331,7 +389,7 @@ export default function AttendancePage() {
                                 {a.attendanceMarked ? (
                                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-green-200 dark:border-green-800/30 bg-green-50 dark:bg-green-900/10 font-mono text-[9px] font-bold uppercase tracking-wider text-green-700 dark:text-green-500">
                                     <svg className="w-3 h-3" viewBox="0 0 16 16" fill="none">
-                                      <path d="M3 8l4 4 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                                      <path d="M3 8l4 4 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                                     </svg>
                                     MARKED
                                   </span>
@@ -348,11 +406,10 @@ export default function AttendancePage() {
                               <td className="px-4 py-3 text-center">
                                 <button
                                   onClick={() => handleToggleAttendance(a.userId, a.attendanceMarked)}
-                                  className={`font-mono text-[9px] uppercase tracking-wider px-3 py-1.5 rounded-lg border transition-all ${
-                                    a.attendanceMarked
+                                  className={`font-mono text-[9px] uppercase tracking-wider px-3 py-1.5 rounded-lg border transition-all ${a.attendanceMarked
                                       ? "border-red-200 dark:border-red-800/30 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
                                       : "border-green-200 dark:border-green-800/30 text-green-600 dark:text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20"
-                                  }`}
+                                    }`}
                                 >
                                   {a.attendanceMarked ? "UNMARK" : "MARK"}
                                 </button>
@@ -471,17 +528,16 @@ export default function AttendancePage() {
                               <p className="font-mono text-[9px] text-black/30 dark:text-white/30 uppercase">FROM_SPREADSHEET</p>
                             </div>
                             <svg className="w-4 h-4 text-black/20 dark:text-white/20 shrink-0" viewBox="0 0 16 16" fill="none">
-                              <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                              <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                             <div className="flex-1 min-w-0">
                               <select
                                 value={matched || ""}
                                 onChange={(e) => setMatchMap(prev => ({ ...prev, [name]: e.target.value || null }))}
-                                className={`w-full font-mono text-xs py-2 px-3 rounded-lg border transition-colors ${
-                                  matched
+                                className={`w-full font-mono text-xs py-2 px-3 rounded-lg border transition-colors ${matched
                                     ? "border-green-200 dark:border-green-800/30 bg-green-50 dark:bg-green-900/10 text-green-700 dark:text-green-500"
                                     : "border-amber-200 dark:border-amber-800/30 bg-amber-50 dark:bg-amber-900/10 text-amber-700 dark:text-amber-500"
-                                }`}
+                                  }`}
                               >
                                 <option value="">— No match —</option>
                                 {students.map(s => (
@@ -511,7 +567,7 @@ export default function AttendancePage() {
                         (attendanceData || []).filter(a => a.attendanceMarked).map(a => (
                           <div key={a.userId} className="flex items-center gap-2 p-2.5 rounded-lg mb-1 bg-green-50/50 dark:bg-green-900/10 border border-green-200/50 dark:border-green-800/20">
                             <svg className="w-3.5 h-3.5 text-green-600 dark:text-green-500 shrink-0" viewBox="0 0 16 16" fill="none">
-                              <path d="M3 8l4 4 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                              <path d="M3 8l4 4 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                             <div className="min-w-0 flex-1">
                               <p className="font-mono text-[10px] font-bold text-green-700 dark:text-green-500 truncate">{a.name}</p>
@@ -534,7 +590,7 @@ export default function AttendancePage() {
                     className="px-8 py-3 bg-black dark:bg-white text-white dark:text-black font-mono text-[10px] uppercase tracking-wider rounded-lg hover:bg-black/80 dark:hover:bg-white/80 transition-colors disabled:opacity-50 flex items-center gap-2"
                   >
                     <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
-                      <path d="M3 8l4 4 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                      <path d="M3 8l4 4 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                     {uploadStep === "submitting" ? "MARKING..." : `CONFIRM_&_MARK_ATTENDANCE (${Object.values(matchMap).filter(Boolean).length})`}
                   </button>

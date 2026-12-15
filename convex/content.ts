@@ -39,21 +39,21 @@ export const getDays = query({
     } else {
       days = await ctx.db.query("days").collect();
     }
-    
+
     // Filter days based on user department and year if they are a student
     const userId = await auth.getUserId(ctx);
     let daysWithStatus = days;
-    
+
     if (userId) {
       const user = await ctx.db.get(userId);
       if (user && (!user.role || user.role === "student")) {
         const effectiveDepartment = user.viewingDepartment || user.department;
         const effectiveYear = user.viewingYear || user.year;
         days = days.filter((day) => {
-          const depMatch = effectiveDepartment === "ALL" || !day.targetDepartments || day.targetDepartments.length === 0 || 
-                           (effectiveDepartment && day.targetDepartments.includes(effectiveDepartment));
-          const yearMatch = effectiveYear === "ALL" || !day.targetYears || day.targetYears.length === 0 || 
-                            (effectiveYear && day.targetYears.includes(effectiveYear));
+          const depMatch = effectiveDepartment === "ALL" || !day.targetDepartments || day.targetDepartments.length === 0 ||
+            (effectiveDepartment && day.targetDepartments.includes(effectiveDepartment));
+          const yearMatch = effectiveYear === "ALL" || !day.targetYears || day.targetYears.length === 0 ||
+            (effectiveYear && day.targetYears.includes(effectiveYear));
           return depMatch && yearMatch && codingLevelMatches(day, viewingCodingLevelOf(user));
         });
       }
@@ -77,7 +77,7 @@ export const getDays = query({
     } else {
       daysWithStatus = days.map(day => ({ ...day, isCompleted: false }));
     }
-    
+
     return daysWithStatus.sort((a, b) => (a.order || 0) - (b.order || 0));
   },
 });
@@ -96,7 +96,7 @@ export const getNextIncompleteDay = query({
     if (!currentDay) return null;
 
     let days = await ctx.db.query("days").collect();
-    
+
     const userId = await auth.getUserId(ctx);
     if (!userId) return null;
 
@@ -105,10 +105,10 @@ export const getNextIncompleteDay = query({
       const effectiveDepartment = user.viewingDepartment || user.department;
       const effectiveYear = user.viewingYear || user.year;
       days = days.filter((day) => {
-        const depMatch = effectiveDepartment === "ALL" || !day.targetDepartments || day.targetDepartments.length === 0 || 
-                         (effectiveDepartment && day.targetDepartments.includes(effectiveDepartment));
-        const yearMatch = effectiveYear === "ALL" || !day.targetYears || day.targetYears.length === 0 || 
-                          (effectiveYear && day.targetYears.includes(effectiveYear));
+        const depMatch = effectiveDepartment === "ALL" || !day.targetDepartments || day.targetDepartments.length === 0 ||
+          (effectiveDepartment && day.targetDepartments.includes(effectiveDepartment));
+        const yearMatch = effectiveYear === "ALL" || !day.targetYears || day.targetYears.length === 0 ||
+          (effectiveYear && day.targetYears.includes(effectiveYear));
         return depMatch && yearMatch && codingLevelMatches(day, viewingCodingLevelOf(user));
       });
     }
@@ -132,12 +132,12 @@ export const getNextIncompleteDay = query({
       const hasTask = !!day.taskDescription;
       const sub = mySubmissions.find(s => s.dayId === day._id);
       const taskCompleted = hasTask ? !!sub : (!!sub || (myProgress.find(p => p.dayId === day._id)?.quizCompleted || false));
-      
+
       if (!taskCompleted) {
         return day._id;
       }
     }
-    
+
     return null;
   },
 });
@@ -344,8 +344,8 @@ export const upsertQuiz = mutation({
       .withIndex("by_dayId", (q) => q.eq("dayId", args.dayId))
       .first();
 
-    const quizData = { 
-      questions: args.questions, 
+    const quizData = {
+      questions: args.questions,
       timeLimit: args.timeLimit,
       isComprehensive: args.isComprehensive,
       passage: args.passage,
@@ -388,17 +388,17 @@ export const getMyProgress = query({
     if (user && (!user.role || user.role === "student")) {
       const effectiveDepartment = user.viewingDepartment || user.department;
       activeDays = activeDays.filter((day) => {
-        const depMatch = !day.targetDepartments || day.targetDepartments.length === 0 || 
-                         (effectiveDepartment && day.targetDepartments.includes(effectiveDepartment));
-        const yearMatch = !day.targetYears || day.targetYears.length === 0 || 
-                          (user.year && day.targetYears.includes(user.year));
+        const depMatch = !day.targetDepartments || day.targetDepartments.length === 0 ||
+          (effectiveDepartment && day.targetDepartments.includes(effectiveDepartment));
+        const yearMatch = !day.targetYears || day.targetYears.length === 0 ||
+          (user.year && day.targetYears.includes(user.year));
         return depMatch && yearMatch && codingLevelMatches(day, user.codingDifficulty);
       });
     }
-    
+
     const allWeeks = await ctx.db.query("weeks").collect();
     const sortedWeeks = allWeeks.sort((a, b) => a.order - b.order);
-    
+
     const now = Date.now();
     let nextDayId = null;
 
@@ -413,7 +413,7 @@ export const getMyProgress = query({
     }
 
     const totalDays = unlockedDays.length;
-    
+
     // Filter out submissions for deleted/locked days, or days that no longer have tasks
     const unlockedDayIds = new Set(unlockedDays.map(d => d._id.toString()));
     const unlockedTaskDayIds = new Set(unlockedDays.filter(d => !!d.taskDescription).map(d => d._id.toString()));
@@ -435,14 +435,14 @@ export const getMyProgress = query({
       const weekDays = activeDays
         .filter(d => d.weekId === week._id)
         .sort((a, b) => (a.order || 0) - (b.order || 0));
-        
+
       for (const day of weekDays) {
         if (day.unlockAt && now < day.unlockAt) continue;
-        
+
         const hasTask = !!day.taskDescription;
         const sub = mySubmissions.find(s => s.dayId === day._id);
         const taskCompleted = hasTask ? !!sub : (!!sub || (myProgress.find(p => p.dayId === day._id)?.quizCompleted || false));
-        
+
         if (!taskCompleted) {
           nextDayId = day._id;
           break;
@@ -454,7 +454,7 @@ export const getMyProgress = query({
     let activePendingTasksCount = 0;
     for (const day of unlockedDays) {
       if (isDaySubmissionLocked(day, now)) continue; // Locked, so not "active pending"
-      
+
       if (day.taskDescription) {
         const sub = mySubmissions.find(s => s.dayId === day._id);
         if (!sub || sub.status === "Needs Revision") {
@@ -467,24 +467,24 @@ export const getMyProgress = query({
     const allQuizzes = await ctx.db.query("quizzes").collect();
     const totalQuizzes = allQuizzes.filter(q => unlockedDays.some(d => d._id === q.dayId) && ((q.questions && q.questions.length > 0) || (q.sections && q.sections.length > 0))).length;
 
-    return { 
-      totalDays, 
+    return {
+      totalDays,
       totalTasks,
       totalQuizzes,
-      submittedDays, 
-      approvedDays, 
-      quizCompleted, 
-      nextDayId, 
-      activePendingTasks: activePendingTasksCount 
+      submittedDays,
+      approvedDays,
+      quizCompleted,
+      nextDayId,
+      activePendingTasks: activePendingTasksCount
     };
   },
 });
 
 export const saveQuizResult = mutation({
-  args: { 
-    dayId: v.id("days"), 
-    score: v.number(), 
-    total: v.number(), 
+  args: {
+    dayId: v.id("days"),
+    score: v.number(),
+    total: v.number(),
     feedbackResponse: v.optional(v.string()),
     quizAnswers: v.optional(
       v.array(
@@ -535,7 +535,7 @@ export const saveQuizResult = mutation({
     }
 
     if (existing) {
-      await ctx.db.patch(existing._id, { 
+      await ctx.db.patch(existing._id, {
         quizCompleted: true,
         quizScore: args.score,
         quizTotal: args.total,
@@ -579,7 +579,7 @@ export const startOrResumeQuiz = mutation({
 
     const day = await ctx.db.get(args.dayId);
     if (!day) throw new Error("Day not found");
-    
+
     // Admin/Volunteer check
     const user = await ctx.db.get(userId);
     const isStaff = user?.role === "admin" || user?.role === "volunteer";
@@ -706,10 +706,10 @@ export const submitQuizAnswer = mutation({
     const state = existing.quizState;
     const activeSectionIndex = state.activeSectionIndex ?? 0;
     const isMultiSection = !!quiz.sections && quiz.sections.length > 0;
-    const questionsList = isMultiSection 
-      ? quiz.sections![activeSectionIndex]?.questions 
+    const questionsList = isMultiSection
+      ? quiz.sections![activeSectionIndex]?.questions
       : quiz.questions;
-      
+
     if (!questionsList) return null;
 
     const currentQ = questionsList[state.currentIndex];
@@ -720,7 +720,7 @@ export const submitQuizAnswer = mutation({
     const sectionTimeLimit = isMultiSection ? quiz.sections![activeSectionIndex]?.timeLimit : undefined;
     const effectiveTimeLimit = sectionTimeLimit ?? quiz.timeLimit;
     const timeLimitMs = effectiveTimeLimit ? effectiveTimeLimit * 1000 : Infinity;
-    
+
     let isCorrect = false;
     // If timeLimit is strict, timeout submissions automatically fail
     if (timeLimitMs === Infinity || timeElapsed <= timeLimitMs + 5000) {
@@ -744,10 +744,10 @@ export const submitQuizAnswer = mutation({
     if (isLast) {
       let isFullyCompleted = true;
       let newlyCompletedSections: number[] = existing.completedSections || [];
-      
+
       if (isMultiSection) {
         if (!newlyCompletedSections.includes(activeSectionIndex)) {
-           newlyCompletedSections.push(activeSectionIndex);
+          newlyCompletedSections.push(activeSectionIndex);
         }
         isFullyCompleted = newlyCompletedSections.length === quiz.sections!.length;
       } else {
@@ -756,7 +756,7 @@ export const submitQuizAnswer = mutation({
         }
         isFullyCompleted = true;
       }
-      
+
       const newQuizScore = (existing.quizScore || 0) + newScore;
 
       // A day restricted to other departments/years is "browsing" — the
@@ -797,7 +797,7 @@ export const submitQuizAnswer = mutation({
         completedSections: newlyCompletedSections,
         ...(shouldMarkAttendance ? { attendanceMarked: true } : {})
       });
-      
+
       let attempt = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", existing._id)).first();
       const updatedAnswers = attempt?.quizAnswers ? [...attempt.quizAnswers, ...newSelections] : newSelections;
       if (attempt) {
@@ -805,7 +805,7 @@ export const submitQuizAnswer = mutation({
       } else {
         await ctx.db.insert("quizAttempts", { progressId: existing._id, userId, dayId: args.dayId, quizAnswers: updatedAnswers });
       }
-      
+
       return { finished: true, score: newScore, selections: newSelections, isFullyCompleted };
     } else {
       const newState = {
@@ -830,7 +830,7 @@ export const getDayProgress = query({
       .query("userProgress")
       .withIndex("by_userId_dayId", (q) => q.eq("userId", userId).eq("dayId", args.dayId))
       .first();
-      
+
     if (!progress) return null;
 
     let quizAnswers = progress.quizAnswers;
@@ -900,6 +900,14 @@ export const submitDayFeedback = mutation({
       .withIndex("by_userId_dayId", (q) => q.eq("userId", userId).eq("dayId", args.dayId))
       .first();
 
+    if (!existing?.attendanceMarked) {
+      const user = await ctx.db.get(userId);
+      const attendanceValue = attendancePointsForDay(day);
+      if (user && attendanceValue > 0 && dayCountsForStudent(day, user)) {
+        await ctx.db.patch(user._id, { totalPoints: (user.totalPoints || 0) + attendanceValue });
+      }
+    }
+
     if (existing) {
       await ctx.db.patch(existing._id, {
         feedbackResponse: args.feedbackResponse,
@@ -959,32 +967,32 @@ export const markAttendance = mutation({
 
     if (args.marked && !wasMarked) {
       const user = await ctx.db.get(args.userId);
-      if (user) {
-        await ctx.db.patch(user._id, { totalPoints: (user.totalPoints || 0) + attendanceValue });
-      }
-    } else if (!args.marked && wasMarked) {
-      const user = await ctx.db.get(args.userId);
-      if (user) {
-        await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - attendanceValue) });
-      }
-    }
+        if (user && attendanceValue > 0 && dayCountsForStudent(attendanceDay, user)) {
+          await ctx.db.patch(user._id, { totalPoints: (user.totalPoints || 0) + attendanceValue });
+        }
+      } else if (!args.marked && wasMarked) {
+        const user = await ctx.db.get(args.userId);
+          if (user && attendanceValue > 0 && dayCountsForStudent(attendanceDay, user)) {
+            await ctx.db.patch(user._id, { totalPoints: Math.max(0, (user.totalPoints || 0) - attendanceValue) });
+          }
+        }
 
-    if (existing) {
-      await ctx.db.patch(existing._id, { attendanceMarked: args.marked });
-    } else {
-      await ctx.db.insert("userProgress", {
-        userId: args.userId,
-        dayId: args.dayId,
-        videoCompleted: false,
-        quizCompleted: false,
-        submissionCompleted: false,
-        overallCompleted: false,
-        videoWatchPercent: 0,
-        attendanceMarked: args.marked,
-      });
-    }
-  },
-});
+        if (existing) {
+          await ctx.db.patch(existing._id, { attendanceMarked: args.marked });
+        } else {
+          await ctx.db.insert("userProgress", {
+            userId: args.userId,
+            dayId: args.dayId,
+            videoCompleted: false,
+            quizCompleted: false,
+            submissionCompleted: false,
+            overallCompleted: false,
+            videoWatchPercent: 0,
+            attendanceMarked: args.marked,
+          });
+        }
+      },
+    });
 
 export const markBulkAttendance = mutation({
   args: {
@@ -1022,28 +1030,28 @@ export const markBulkAttendance = mutation({
 
       if (!wasMarked) {
         const user = await ctx.db.get(uid);
-        if (user) {
-          await ctx.db.patch(user._id, { totalPoints: (user.totalPoints || 0) + bulkAttendanceValue });
+          if (user && bulkAttendanceValue > 0 && dayCountsForStudent(bulkDay, user)) {
+            await ctx.db.patch(user._id, { totalPoints: (user.totalPoints || 0) + bulkAttendanceValue });
+          }
+        }
+
+        if (existing) {
+          await ctx.db.patch(existing._id, { attendanceMarked: true });
+        } else {
+          await ctx.db.insert("userProgress", {
+            userId: uid,
+            dayId: args.dayId,
+            videoCompleted: false,
+            quizCompleted: false,
+            submissionCompleted: false,
+            overallCompleted: false,
+            videoWatchPercent: 0,
+            attendanceMarked: true,
+          });
         }
       }
-
-      if (existing) {
-        await ctx.db.patch(existing._id, { attendanceMarked: true });
-      } else {
-        await ctx.db.insert("userProgress", {
-          userId: uid,
-          dayId: args.dayId,
-          videoCompleted: false,
-          quizCompleted: false,
-          submissionCompleted: false,
-          overallCompleted: false,
-          videoWatchPercent: 0,
-          attendanceMarked: true,
-        });
-      }
-    }
-  },
-});
+    },
+  });
 
 export const getAttendanceForDay = query({
   args: { dayId: v.id("days") },
@@ -1117,7 +1125,7 @@ export const listQuizSubmissions = query({
 
     const results = withQuiz.map((p) => {
       const student = userMap.get(p.userId);
-      
+
       // If the user is a volunteer, only show their assigned students
       if (user.role === "volunteer" && student?.assignedVolunteerId !== userId) {
         return null;
@@ -1150,10 +1158,10 @@ export const resetAllQuizAttempts = mutation({
   args: { dayId: v.id("days") },
   handler: async (ctx, args) => {
     await checkAdmin(ctx);
-    
+
     const allProgress = await ctx.db.query("userProgress").collect();
-    const completions = allProgress.filter(p => 
-      p.dayId === args.dayId && 
+    const completions = allProgress.filter(p =>
+      p.dayId === args.dayId &&
       (p.quizCompleted || (p.completedSections && p.completedSections.length > 0) || p.quizState)
     );
 
@@ -1282,7 +1290,7 @@ export const getQuizAttemptDetails = query({
     if (!progress) return [];
 
     const attempt = await ctx.db.query("quizAttempts").withIndex("by_progressId", q => q.eq("progressId", args.progressId)).first();
-    
+
     return attempt?.quizAnswers || progress.quizAnswers || [];
   }
 });

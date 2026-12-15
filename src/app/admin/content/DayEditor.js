@@ -22,13 +22,13 @@ import { getDayDeadlineState, validateDayDeadlines } from "../../../../convex/de
 export default function DayEditor({ dayId, onClose }) {
   const day = useQuery(api.content.getDay, { dayId });
   const quiz = useQuery(api.content.getQuiz, { dayId });
-  
+
   const updateDay = useMutation(api.content.updateDay);
   const deleteDay = useMutation(api.content.deleteDay);
   const upsertQuiz = useMutation(api.content.upsertQuiz);
   const resetAllQuizAttempts = useMutation(api.content.resetAllQuizAttempts);
 
-    const [formData, setFormData] = useState({ 
+  const [formData, setFormData] = useState({
     title: "", description: "", videoUrl: "", googleMeetLink: "", taskDescription: "",
     isLiveSession: false,
     unlockAtStr: "", deadlineAtStr: "", lateDeadlineAtStr: "",
@@ -41,7 +41,7 @@ export default function DayEditor({ dayId, onClose }) {
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(null); // "sIdx-qIdx" key while uploading
-  
+
   const [timeLimit, setTimeLimit] = useState(15);
   const [feedbackEnabled, setFeedbackEnabled] = useState(false);
   const [starRatingEnabled, setStarRatingEnabled] = useState(false);
@@ -59,8 +59,8 @@ export default function DayEditor({ dayId, onClose }) {
     if (day) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setFormData({
-        title: day.title || "", 
-        description: day.description || "", 
+        title: day.title || "",
+        description: day.description || "",
         videoUrl: day.videoUrl || "",
         googleMeetLink: day.googleMeetLink || "",
         isLiveSession: day.isLiveSession || false,
@@ -102,7 +102,7 @@ export default function DayEditor({ dayId, onClose }) {
           title: quiz.isComprehensive ? "Comprehensive Quiz" : "Quiz",
           type: quiz.isComprehensive ? "comprehensive" : "normal",
           passage: quiz.passage || "",
-          questions: quiz.questions.map(q => ({...q, id: crypto.randomUUID()}))
+          questions: quiz.questions.map(q => ({ ...q, id: crypto.randomUUID() }))
         }]);
       } else {
         setSections([]);
@@ -254,7 +254,7 @@ export default function DayEditor({ dayId, onClose }) {
         </div>
         <button onClick={onClose} className="p-2 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white">
           <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
-            <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+            <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           </svg>
         </button>
       </div>
@@ -265,7 +265,7 @@ export default function DayEditor({ dayId, onClose }) {
           <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">TARGET_AUDIENCE</p>
           <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mt-0.5">Leave blank to make this day visible to everyone.</p>
         </div>
-        
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div>
             <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-2">TARGET_DEPARTMENTS</label>
@@ -274,11 +274,10 @@ export default function DayEditor({ dayId, onClose }) {
                 <button
                   key={dept}
                   onClick={() => toggleTarget("targetDepartments", dept)}
-                  className={`font-mono text-xs uppercase px-3 py-1.5 rounded-lg border transition-colors ${
-                    (formData.targetDepartments || []).includes(dept)
-                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black" 
+                  className={`font-mono text-xs uppercase px-3 py-1.5 rounded-lg border transition-colors ${(formData.targetDepartments || []).includes(dept)
+                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
                       : "border-black/10 text-black/60 hover:bg-black/5 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/5"
-                  }`}
+                    }`}
                 >
                   {dept}
                 </button>
@@ -292,11 +291,10 @@ export default function DayEditor({ dayId, onClose }) {
                 <button
                   key={yr}
                   onClick={() => toggleTarget("targetYears", yr)}
-                  className={`font-mono text-xs uppercase px-3 py-1.5 rounded-lg border transition-colors ${
-                    (formData.targetYears || []).includes(yr)
-                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black" 
+                  className={`font-mono text-xs uppercase px-3 py-1.5 rounded-lg border transition-colors ${(formData.targetYears || []).includes(yr)
+                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
                       : "border-black/10 text-black/60 hover:bg-black/5 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/5"
-                  }`}
+                    }`}
                 >
                   {yr}
                 </button>
@@ -310,11 +308,10 @@ export default function DayEditor({ dayId, onClose }) {
                 <button
                   key={level}
                   onClick={() => toggleTarget("targetCodingLevels", level)}
-                  className={`font-mono text-xs uppercase px-3 py-1.5 rounded-lg border transition-colors ${
-                    (formData.targetCodingLevels || []).includes(level)
-                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black" 
+                  className={`font-mono text-xs uppercase px-3 py-1.5 rounded-lg border transition-colors ${(formData.targetCodingLevels || []).includes(level)
+                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
                       : "border-black/10 text-black/60 hover:bg-black/5 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/5"
-                  }`}
+                    }`}
                 >
                   {level}
                 </button>
@@ -329,22 +326,32 @@ export default function DayEditor({ dayId, onClose }) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">TITLE</label>
-            <input type="text" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} className={fieldClass} />
+            <input type="text" value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} className={fieldClass} />
           </div>
           <div>
             <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">DAY_ORDER</label>
-            <input type="number" value={formData.order} onChange={e => setFormData({...formData, order: e.target.value})} className={fieldClass} />
+            <input type="number" value={formData.order} onChange={e => setFormData({ ...formData, order: e.target.value })} className={fieldClass} />
           </div>
         </div>
         <div>
           <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">DESCRIPTION</label>
-          <textarea value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} placeholder="Describe the day's topic..." rows={3} className={fieldClass} />
+          <textarea value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} placeholder="Describe the day's topic..." rows={3} className={fieldClass} />
         </div>
         <div className="flex items-center gap-2 mb-2">
           <input
             type="checkbox"
             checked={formData.isLiveSession}
-            onChange={e => setFormData({...formData, isLiveSession: e.target.checked})}
+            onChange={e => {
+              const checked = e.target.checked;
+              setFormData({ ...formData, isLiveSession: checked });
+              if (checked) {
+                setAttendanceEnabled(true);
+                const parsed = Number(attendancePoints);
+                if (String(attendancePoints ?? "").trim() === "" || !Number.isFinite(parsed) || parsed <= 0) {
+                  setAttendancePoints(5);
+                }
+              }
+            }}
             className="w-4 h-4 rounded border-black/20 dark:border-white/20 accent-black dark:accent-white"
           />
           <label className="font-mono text-xs uppercase tracking-widest text-black/60 dark:text-white/60">Is this a Live Session (Google Meet) instead of YouTube?</label>
@@ -353,12 +360,12 @@ export default function DayEditor({ dayId, onClose }) {
         {formData.isLiveSession ? (
           <div>
             <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">GOOGLE_MEET_LINK (LEAVE BLANK IF TBD)</label>
-            <input type="text" value={formData.googleMeetLink} onChange={e => setFormData({...formData, googleMeetLink: e.target.value})} placeholder="https://meet.google.com/..." className={fieldClass} />
+            <input type="text" value={formData.googleMeetLink} onChange={e => setFormData({ ...formData, googleMeetLink: e.target.value })} placeholder="https://meet.google.com/..." className={fieldClass} />
           </div>
         ) : (
           <div>
             <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">VIDEO_URL (YOUTUBE)</label>
-            <input type="text" value={formData.videoUrl} onChange={e => setFormData({...formData, videoUrl: e.target.value})} placeholder="https://youtube.com/watch?v=..." className={fieldClass} />
+            <input type="text" value={formData.videoUrl} onChange={e => setFormData({ ...formData, videoUrl: e.target.value })} placeholder="https://youtube.com/watch?v=..." className={fieldClass} />
           </div>
         )}
         <div>
@@ -368,7 +375,7 @@ export default function DayEditor({ dayId, onClose }) {
           </div>
           <div className="space-y-2">
             {references.length === 0 ? (
-               <p className="font-mono text-[10px] text-black/30 dark:text-white/30 italic">No references added.</p>
+              <p className="font-mono text-[10px] text-black/30 dark:text-white/30 italic">No references added.</p>
             ) : (
               references.map((ref, idx) => (
                 <div key={idx} className="flex gap-2">
@@ -381,7 +388,7 @@ export default function DayEditor({ dayId, onClose }) {
         </div>
         <div>
           <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">TASK_DESCRIPTION (MARKDOWN)</label>
-          <textarea value={formData.taskDescription} onChange={e => setFormData({...formData, taskDescription: e.target.value})} placeholder="Describe the task using Markdown format..." rows={4} className={fieldClass} />
+          <textarea value={formData.taskDescription} onChange={e => setFormData({ ...formData, taskDescription: e.target.value })} placeholder="Describe the task using Markdown format..." rows={4} className={fieldClass} />
         </div>
       </div>
 
@@ -398,17 +405,17 @@ export default function DayEditor({ dayId, onClose }) {
         const statusText = orderingError
           ? "INVALID_DEADLINES"
           : previewState.isLockedBefore
-          ? "UPCOMING"
-          : previewState.isLockedAfter
-          ? "SUBMISSIONS_CLOSED"
-          : previewState.isLateGrace
-          ? "LATE_GRACE_OPEN"
-          : "OPEN";
+            ? "UPCOMING"
+            : previewState.isLockedAfter
+              ? "SUBMISSIONS_CLOSED"
+              : previewState.isLateGrace
+                ? "LATE_GRACE_OPEN"
+                : "OPEN";
         const statusStyle = orderingError || previewState.isLockedAfter
           ? "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400"
           : previewState.isLateGrace || previewState.isLockedBefore
-          ? "border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-400"
-          : "border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400";
+            ? "border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-400"
+            : "border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400";
 
         return (
           <div className="mb-8">
@@ -428,7 +435,7 @@ export default function DayEditor({ dayId, onClose }) {
                     <button type="button" onClick={() => setFormData({ ...formData, unlockAtStr: "" })} className="font-mono text-[8px] uppercase text-black/40 dark:text-white/40 hover:text-red-500">CLEAR</button>
                   )}
                 </div>
-                <input type="datetime-local" value={formData.unlockAtStr} onChange={e => setFormData({...formData, unlockAtStr: e.target.value})} className={fieldClass} />
+                <input type="datetime-local" value={formData.unlockAtStr} onChange={e => setFormData({ ...formData, unlockAtStr: e.target.value })} className={fieldClass} />
               </div>
               <div>
                 <div className="flex items-center justify-between mb-1.5">
@@ -437,7 +444,7 @@ export default function DayEditor({ dayId, onClose }) {
                     <button type="button" onClick={() => setFormData({ ...formData, deadlineAtStr: "" })} className="font-mono text-[8px] uppercase text-black/40 dark:text-white/40 hover:text-red-500">CLEAR</button>
                   )}
                 </div>
-                <input type="datetime-local" value={formData.deadlineAtStr} onChange={e => setFormData({...formData, deadlineAtStr: e.target.value})} className={fieldClass} />
+                <input type="datetime-local" value={formData.deadlineAtStr} onChange={e => setFormData({ ...formData, deadlineAtStr: e.target.value })} className={fieldClass} />
               </div>
               <div>
                 <div className="flex items-center justify-between mb-1.5">
@@ -446,7 +453,7 @@ export default function DayEditor({ dayId, onClose }) {
                     <button type="button" onClick={() => setFormData({ ...formData, lateDeadlineAtStr: "" })} className="font-mono text-[8px] uppercase text-black/40 dark:text-white/40 hover:text-red-500">CLEAR</button>
                   )}
                 </div>
-                <input type="datetime-local" value={formData.lateDeadlineAtStr} onChange={e => setFormData({...formData, lateDeadlineAtStr: e.target.value})} className={fieldClass} />
+                <input type="datetime-local" value={formData.lateDeadlineAtStr} onChange={e => setFormData({ ...formData, lateDeadlineAtStr: e.target.value })} className={fieldClass} />
               </div>
             </div>
             {orderingError && (
@@ -467,31 +474,31 @@ export default function DayEditor({ dayId, onClose }) {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
         <div>
           <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">QUIZ_ON_TIME</label>
-          <input type="number" min="0" placeholder="1 pt / question" value={formData.quizPointsOnTime} onChange={e => setFormData({...formData, quizPointsOnTime: e.target.value})} className={fieldClass} />
+          <input type="number" min="0" placeholder="1 pt / question" value={formData.quizPointsOnTime} onChange={e => setFormData({ ...formData, quizPointsOnTime: e.target.value })} className={fieldClass} />
           <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mt-1">
             {String(formData.quizPointsOnTime).trim() === ""
               ? "Blank: 1 point per correct answer."
               : (parseInt(formData.quizPointsOnTime) === 0
-                  ? "⚠ 0 = this quiz awards NO points. Leave blank for 1 pt/question."
-                  : `Total ${parseInt(formData.quizPointsOnTime) || 0} pts, split across all questions.`)}
+                ? "⚠ 0 = this quiz awards NO points. Leave blank for 1 pt/question."
+                : `Total ${parseInt(formData.quizPointsOnTime) || 0} pts, split across all questions.`)}
           </p>
         </div>
         <div>
           <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">TASK_ON_TIME</label>
-          <input type="number" value={formData.taskPointsOnTime} onChange={e => setFormData({...formData, taskPointsOnTime: e.target.value})} className={fieldClass} />
+          <input type="number" value={formData.taskPointsOnTime} onChange={e => setFormData({ ...formData, taskPointsOnTime: e.target.value })} className={fieldClass} />
         </div>
         <div>
           <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">TASK_LATE</label>
-          <input type="number" value={formData.taskPointsLate} onChange={e => setFormData({...formData, taskPointsLate: e.target.value})} className={fieldClass} />
+          <input type="number" value={formData.taskPointsLate} onChange={e => setFormData({ ...formData, taskPointsLate: e.target.value })} className={fieldClass} />
         </div>
         <div>
           <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">TIME_LIMIT_PER_Q</label>
-          <input 
-            type="number" 
-            placeholder="e.g. 15 (Blank = No limit)" 
-            value={timeLimit} 
-            onChange={e => setTimeLimit(e.target.value)} 
-            className={fieldClass} 
+          <input
+            type="number"
+            placeholder="e.g. 15 (Blank = No limit)"
+            value={timeLimit}
+            onChange={e => setTimeLimit(e.target.value)}
+            className={fieldClass}
           />
         </div>
       </div>
@@ -545,9 +552,9 @@ export default function DayEditor({ dayId, onClose }) {
                   <div className="flex-1 mr-4">
                     <div className="mb-3">
                       <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">SECTION TITLE</label>
-                      <input 
-                        type="text" 
-                        value={section.title} 
+                      <input
+                        type="text"
+                        value={section.title}
                         onChange={e => {
                           const n = [...sections];
                           n[sIdx].title = e.target.value;
@@ -559,9 +566,9 @@ export default function DayEditor({ dayId, onClose }) {
                     </div>
                     <div>
                       <label className="block font-mono text-[9px] tracking-[0.2em] text-black/40 dark:text-white/40 uppercase mb-1.5">TIME LIMIT PER Q (SECONDS)</label>
-                      <input 
-                        type="number" 
-                        value={section.timeLimit === undefined ? "" : section.timeLimit} 
+                      <input
+                        type="number"
+                        value={section.timeLimit === undefined ? "" : section.timeLimit}
                         onChange={e => {
                           const n = [...sections];
                           n[sIdx].timeLimit = e.target.value ? parseInt(e.target.value) : undefined;
@@ -580,7 +587,7 @@ export default function DayEditor({ dayId, onClose }) {
                       }
                     }} className="p-1 text-black/30 dark:text-white/30 hover:text-red-500 transition-colors">
                       <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
-                        <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                        <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                       </svg>
                     </button>
                   </div>
@@ -642,7 +649,7 @@ export default function DayEditor({ dayId, onClose }) {
                           }
                         }} className="p-1 text-black/30 dark:text-white/30 hover:text-red-500 transition-colors shrink-0">
                           <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
-                            <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                            <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                           </svg>
                         </button>
                       </div>
@@ -676,11 +683,10 @@ export default function DayEditor({ dayId, onClose }) {
                                 ×
                               </button>
                             </div>
-                            <label className={`inline-flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider px-3 py-2 rounded-lg border border-dashed border-black/[0.15] dark:border-white/[0.15] hover:border-black/30 dark:hover:border-white/30 transition-all cursor-pointer ${
-                              uploadingImage === `${sIdx}-${qIdx}` ? "opacity-50 pointer-events-none" : "text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white"
-                            }`}>
+                            <label className={`inline-flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider px-3 py-2 rounded-lg border border-dashed border-black/[0.15] dark:border-white/[0.15] hover:border-black/30 dark:hover:border-white/30 transition-all cursor-pointer ${uploadingImage === `${sIdx}-${qIdx}` ? "opacity-50 pointer-events-none" : "text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white"
+                              }`}>
                               <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
-                                <path d="M11.5 2.5l2 2-9 9H2.5v-2l9-9z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                                <path d="M11.5 2.5l2 2-9 9H2.5v-2l9-9z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                               </svg>
                               {uploadingImage === `${sIdx}-${qIdx}` ? "UPLOADING..." : "CHANGE_IMAGE"}
                               <input
@@ -716,11 +722,10 @@ export default function DayEditor({ dayId, onClose }) {
                             </label>
                           </div>
                         ) : (
-                          <label className={`inline-flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider px-3 py-2 rounded-lg border border-dashed border-black/[0.15] dark:border-white/[0.15] hover:border-black/30 dark:hover:border-white/30 transition-all cursor-pointer ${
-                            uploadingImage === `${sIdx}-${qIdx}` ? "opacity-50 pointer-events-none" : "text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white"
-                          }`}>
+                          <label className={`inline-flex items-center gap-2 font-mono text-[9px] uppercase tracking-wider px-3 py-2 rounded-lg border border-dashed border-black/[0.15] dark:border-white/[0.15] hover:border-black/30 dark:hover:border-white/30 transition-all cursor-pointer ${uploadingImage === `${sIdx}-${qIdx}` ? "opacity-50 pointer-events-none" : "text-black/40 dark:text-white/40 hover:text-black dark:hover:text-white"
+                            }`}>
                             <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
-                              <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                              <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                             </svg>
                             {uploadingImage === `${sIdx}-${qIdx}` ? "UPLOADING..." : "ADD_IMAGE"}
                             <input
@@ -808,13 +813,11 @@ export default function DayEditor({ dayId, onClose }) {
           </div>
           <button
             onClick={() => setFeedbackEnabled(!feedbackEnabled)}
-            className={`relative w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none shrink-0 ${
-              feedbackEnabled ? "bg-black dark:bg-white" : "bg-black/10 dark:bg-white/10"
-            }`}
+            className={`relative w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none shrink-0 ${feedbackEnabled ? "bg-black dark:bg-white" : "bg-black/10 dark:bg-white/10"
+              }`}
           >
-            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white dark:bg-black transition-transform duration-200 ${
-              feedbackEnabled ? "translate-x-5" : "translate-x-0"
-            }`} />
+            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white dark:bg-black transition-transform duration-200 ${feedbackEnabled ? "translate-x-5" : "translate-x-0"
+              }`} />
           </button>
         </div>
         {feedbackEnabled && (
@@ -840,13 +843,11 @@ export default function DayEditor({ dayId, onClose }) {
           </div>
           <button
             onClick={() => setStarRatingEnabled(!starRatingEnabled)}
-            className={`relative w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none shrink-0 ${
-              starRatingEnabled ? "bg-black dark:bg-white" : "bg-black/10 dark:bg-white/10"
-            }`}
+            className={`relative w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none shrink-0 ${starRatingEnabled ? "bg-black dark:bg-white" : "bg-black/10 dark:bg-white/10"
+              }`}
           >
-            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white dark:bg-black transition-transform duration-200 ${
-              starRatingEnabled ? "translate-x-5" : "translate-x-0"
-            }`} />
+            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white dark:bg-black transition-transform duration-200 ${starRatingEnabled ? "translate-x-5" : "translate-x-0"
+              }`} />
           </button>
         </div>
       </div>
@@ -856,17 +857,15 @@ export default function DayEditor({ dayId, onClose }) {
         <div className="flex items-center justify-between mb-3">
           <div>
             <p className="font-mono text-[10px] tracking-[0.3em] text-black/30 dark:text-white/30 uppercase">ATTENDANCE_TRACKING</p>
-            <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mt-0.5">Enable attendance via day feedback — students must submit feedback to get attendance</p>
+            <p className="font-mono text-[9px] text-black/40 dark:text-white/40 mt-0.5">Controls attendance points for both monitor/admin marking (including spreadsheet upload) and student day feedback</p>
           </div>
           <button
             onClick={() => setAttendanceEnabled(!attendanceEnabled)}
-            className={`relative w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none shrink-0 ${
-              attendanceEnabled ? "bg-black dark:bg-white" : "bg-black/10 dark:bg-white/10"
-            }`}
+            className={`relative w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none shrink-0 ${attendanceEnabled ? "bg-black dark:bg-white" : "bg-black/10 dark:bg-white/10"
+              }`}
           >
-            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white dark:bg-black transition-transform duration-200 ${
-              attendanceEnabled ? "translate-x-5" : "translate-x-0"
-            }`} />
+            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white dark:bg-black transition-transform duration-200 ${attendanceEnabled ? "translate-x-5" : "translate-x-0"
+              }`} />
           </button>
         </div>
         {attendanceEnabled && (
@@ -904,7 +903,7 @@ export default function DayEditor({ dayId, onClose }) {
         </div>
         <div className="space-y-2 mt-3">
           {descriptiveQuestions.length === 0 ? (
-             <p className="font-mono text-[10px] text-black/30 dark:text-white/30 italic">No descriptive questions added.</p>
+            <p className="font-mono text-[10px] text-black/30 dark:text-white/30 italic">No descriptive questions added.</p>
           ) : (
             descriptiveQuestions.map((q, idx) => (
               <div key={idx} className="flex gap-2">
@@ -926,13 +925,11 @@ export default function DayEditor({ dayId, onClose }) {
           <button
             type="button"
             onClick={() => setCodingEnabled(!codingEnabled)}
-            className={`relative w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none shrink-0 ${
-              codingEnabled ? "bg-black dark:bg-white" : "bg-black/10 dark:bg-white/10"
-            }`}
+            className={`relative w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none shrink-0 ${codingEnabled ? "bg-black dark:bg-white" : "bg-black/10 dark:bg-white/10"
+              }`}
           >
-            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white dark:bg-black transition-transform duration-200 ${
-              codingEnabled ? "translate-x-5" : "translate-x-0"
-            }`} />
+            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white dark:bg-black transition-transform duration-200 ${codingEnabled ? "translate-x-5" : "translate-x-0"
+              }`} />
           </button>
         </div>
         {codingEnabled && (
@@ -952,7 +949,7 @@ export default function DayEditor({ dayId, onClose }) {
               >
                 <span>{isOpeningCoding ? "SAVING & OPENING..." : "MANAGE_CODING_QUESTIONS"}</span>
                 <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
-                  <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                  <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
             </div>
@@ -964,15 +961,15 @@ export default function DayEditor({ dayId, onClose }) {
       <div className="flex justify-between items-center pt-4 border-t border-black/[0.06] dark:border-white/[0.06]">
         <button onClick={handleDelete} className="font-mono text-[9px] uppercase tracking-wider px-4 py-2.5 rounded border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors flex items-center gap-2">
           <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
-            <path d="M3 4h10M6 4V2h4v2M6 7v5M10 7v5M4 4l.5 9h7l.5-9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            <path d="M3 4h10M6 4V2h4v2M6 7v5M10 7v5M4 4l.5 9h7l.5-9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           DELETE_DAY
         </button>
         <button onClick={handleSave} disabled={isSaving} className="font-mono text-[9px] uppercase tracking-wider px-6 py-2.5 rounded bg-black dark:bg-white text-white dark:text-black hover:bg-black/80 dark:hover:bg-white/80 transition-colors disabled:opacity-50 flex items-center gap-2">
           {saved ? (
-            <><svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none"><path d="M3 8l4 4 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg> SAVED</>
+            <><svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none"><path d="M3 8l4 4 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg> SAVED</>
           ) : isSaving ? "SAVING..." : (
-            <><svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none"><path d="M4 8h8M4 11h8M4 5h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg> SAVE_CHANGES</>
+            <><svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none"><path d="M4 8h8M4 11h8M4 5h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg> SAVE_CHANGES</>
           )}
         </button>
       </div>
